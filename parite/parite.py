@@ -12,9 +12,6 @@ Une capture absente devient un rectangle gris « capture absente » : le script 
 site-clair.png existe → parite-clair.png. Colonne iPhone : 01-onglet-bureau.png (le Bureau, page claire) si l'artefact
 iOS l'a, sinon « pas de capture iOS pour cet état » ; colonne Android : « pas d'état clair sur Android » (les
 composables Android n'ont pas de variante claire).
-États du Bureau (bureau, bureau-bas), si l'une des captures existe → parite-bureau.png, parite-bureau-bas.png :
-iOS 08-bureau.png et 13-bureau-bas.png (artefact « captures-rapides-barre-onglets »), android-bureau(-bas).png,
-site-bureau(-bas).png.
 Avec --ios-sha (commit du run iOS utilisé), la colonne iPhone porte son sha court ; s'il diffère de --sha (le commit
 de la parité), la mention « (capture iOS d'un commit précédent) » s'ajoute dessous, en gris.
 Sortie : parite-<état>.png et parite-toutes.png. Seule dépendance : Pillow.
@@ -37,13 +34,6 @@ ETATS = [
 # texte si Android absente).
 ETAT_CLAIR = ("clair", "Page claire (Bureau) · verre laiteux", "01-onglet-bureau.png",
               "pas de capture iOS pour cet état", "pas d'état clair sur Android")
-# États du Bureau (page native : Bureau.swift, BureauDemo.kt, web-demo/src/bureau.tsx), ajoutés seulement si l'une des
-# trois captures existe. iOS : captures du workflow captures-rapides.yml (-FZEtat bureau / bureau-bas), rangées par
-# telecharger.sh dans <ios>/rapides/.
-ETATS_BUREAU = [
-    ("bureau", "Bureau · haut de page", "08-bureau.png"),
-    ("bureau-bas", "Bureau · Mes conversations (défilé)", "13-bureau-bas.png"),
-]
 COLONNES = [("ios", "iPhone (iOS 26)"), ("android", "Android"), ("site", "Site (Safari)")]
 
 HAUTEUR = 1200          # hauteur de chaque capture dans l'image
@@ -151,9 +141,6 @@ def main() -> int:
     if trouver(args.site, "site-clair.png") is not None:
         etat, titre, nom_ios, sans_ios, sans_android = ETAT_CLAIR
         etats.append((etat, titre, nom_ios, {"ios": sans_ios, "android": sans_android}))
-    for etat, titre, nom_ios in ETATS_BUREAU:
-        if any(trouver(d, n) is not None for d, n in ((args.ios, nom_ios), (args.android, f"android-{etat}.png"), (args.site, f"site-{etat}.png"))):
-            etats.append((etat, titre, nom_ios, {}))
     for etat, titre, nom_ios, absents in etats:
         sources = {
             "ios": trouver(args.ios, nom_ios),
