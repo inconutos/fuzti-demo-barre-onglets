@@ -58,7 +58,7 @@ jobs:
           # Le test est toujours rejoué (app/build.gradle.kts : jamais UP-TO-DATE ni FROM-CACHE) et écrit dans captures/.
           gradle --stacktrace :app:recordRoborazziDebug
           ls -la captures
-          for e in repos clavier configurer stop-file; do test -s "captures/android-$e.png" || { echo "::error::android-$e.png absente"; exit 1; }; done
+          for e in repos clavier configurer stop-file bureau bureau-bas; do test -s "captures/android-$e.png" || { echo "::error::android-$e.png absente"; exit 1; }; done
 
       - name: Artefact (captures)
         if: always()

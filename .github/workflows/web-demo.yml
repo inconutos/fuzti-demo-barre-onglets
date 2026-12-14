@@ -55,7 +55,7 @@ jobs:
           mkdir -p captures
           npm test
           ls -la captures
-          for e in repos clavier configurer stop-file clair; do test -s "captures/site-$e.png" || { echo "::error::site-$e.png absente"; exit 1; }; done
+          for e in repos clavier configurer stop-file clair bureau bureau-bas; do test -s "captures/site-$e.png" || { echo "::error::site-$e.png absente"; exit 1; }; done
 
       - name: Artefact (captures)
         if: always()
