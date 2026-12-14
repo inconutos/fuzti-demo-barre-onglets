@@ -67,25 +67,59 @@ struct RacineOnglets: View {
 
 /// Onglet Accueil : l'image `terrasse.png` en plein écran (fond sombre si elle est absente) et la barre
 /// « Parle à Fuzti » posée juste au-dessus de la TabView.
+///
+/// Le clavier ne fait rien sauter : l'écran ignore toutes les zones sûres (aucun évitement automatique du clavier,
+/// qui s'ajoutait un instant à la hauteur de la barre d'onglets) et place lui-même la barre de prompt, mesurée depuis
+/// le bas de l'écran : au-dessus de la barre d'onglets (hauteur relevée clavier fermé, figée tant que le clavier est
+/// là), ou collée au clavier, en un seul mouvement animé comme lui.
 struct AccueilDemo: View {
     @State private var saisie = ""
     @FocusState private var focus: Bool
+    @State private var clavier = SuiviClavier()
+    /// Haut de la barre d'onglets système depuis le bas de l'écran, relevé seulement clavier fermé.
+    @State private var basOnglets: CGFloat = AccueilDemo.basEstime
+    /// Dernière zone sûre basse lue, appliquée quand le clavier est complètement refermé.
+    @State private var derniereMesure: CGFloat = 0
 
     private static let image: UIImage? = UIImage(named: "terrasse")
 
+    private static var basEstime: CGFloat {
+        let s = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return (s?.keyWindow?.safeAreaInsets.bottom ?? 34) + 49
+    }
+
+    /// Distance du bas de l'écran au bas de la barre de prompt.
+    private var basPrompt: CGFloat { clavier.hauteur > 0 ? clavier.hauteur + 8 : basOnglets + 8 }
+
     var body: some View {
-        ZStack(alignment: .bottom) {
-            fond
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture { focus = false }
-                .accessibilityIdentifier("accueil-fond")
-            // La barre respecte la zone sûre de l'onglet : elle reste au-dessus de la barre d'onglets système, et le
-            // clavier la remonte sans déplacer l'image (qui ignore les zones sûres).
-            BarrePrompt(saisie: $saisie, focus: $focus)
-                .padding(.horizontal, 12)
-                .padding(.bottom, 8)
+        GeometryReader { g in
+            ZStack(alignment: .bottom) {
+                fond
+                    .ignoresSafeArea()
+                    .contentShape(Rectangle())
+                    .onTapGesture { focus = false }
+                    .accessibilityIdentifier("accueil-fond")
+                BarrePrompt(saisie: $saisie, focus: $focus)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, basPrompt)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .ignoresSafeArea(.container, edges: .bottom)
+            }
+            .onAppear { mesurer(g.safeAreaInsets.bottom) }
+            .onChange(of: g.safeAreaInsets.bottom) { _, h in mesurer(h) }
         }
+        // Aucun évitement automatique : seul `SuiviClavier` déplace la barre.
+        .ignoresSafeArea(.keyboard)
+        .onChange(of: clavier.enCours) { _, enCours in
+            if !enCours { mesurer(derniereMesure) }
+        }
+    }
+
+    /// La barre d'onglets se masque quand le clavier s'ouvre : sa zone sûre n'est jamais relue à ce moment-là.
+    private func mesurer(_ h: CGFloat) {
+        derniereMesure = h
+        guard !clavier.enCours, clavier.hauteur == 0, h > 0, h < 160, abs(h - basOnglets) > 0.5 else { return }
+        basOnglets = h
     }
 
     @ViewBuilder private var fond: some View {
