@@ -64,15 +64,32 @@ final class DemoBarreOngletsUITests: XCTestCase {
         capturer(app, "12-clavier-ouvert")
         let puce = app.buttons["puce-modele"]
         if clavier.exists {
-            XCTAssertLessThanOrEqual(champ.frame.maxY, clavier.frame.minY + 1, "Le clavier cache le champ de prompt")
+            let ecart = clavier.frame.minY - champ.frame.maxY
+            XCTAssertGreaterThanOrEqual(ecart, -1, "Le clavier cache le champ de prompt")
+            XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt flotte au-dessus du clavier (écart \(ecart) pt)")
             if puce.exists {
                 XCTAssertLessThanOrEqual(puce.frame.maxY, clavier.frame.minY + 1, "Le clavier cache la puce Auto")
             } else {
                 XCTFail("Puce Auto introuvable avec le clavier ouvert")
             }
         }
+
+        // 4. Clavier fermé (toucher hors du champ, en haut de l'écran) : la barre de prompt revient juste au-dessus
+        // de la barre d'onglets.
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
+        let ferme = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: clavier)],
+                                     timeout: 10)
+        XCTAssertEqual(ferme, .completed, "Le clavier ne s'est pas refermé")
+        pause(1.5)
+        capturer(app, "14-clavier-ferme")
+        XCTAssertTrue(barre.waitForExistence(timeout: 5), "La barre d'onglets n'est pas revenue")
+        if barre.exists {
+            let ecart = barre.frame.minY - champ.frame.maxY
+            XCTAssertGreaterThanOrEqual(ecart, -1, "La barre de prompt passe sous la barre d'onglets après la fermeture")
+            XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt est restée en l'air après la fermeture (écart \(ecart) pt)")
+        }
         pause(2)
-        capturer(app, "13-fin")
+        capturer(app, "15-fin")
     }
 
     /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
