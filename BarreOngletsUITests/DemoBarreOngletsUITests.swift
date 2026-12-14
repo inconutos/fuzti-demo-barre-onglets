@@ -62,6 +62,16 @@ final class DemoBarreOngletsUITests: XCTestCase {
         // Au repos : une seule ligne, la puce du modèle n'est pas affichée.
         let puce = app.buttons["puce-modele"]
         XCTAssertFalse(puce.exists, "La puce Auto est affichée au repos (clavier fermé)")
+        // Même longueur que la barre d'onglets : bords gauche et droit symétriques (et alignés sur la barre quand son
+        // cadre d'accessibilité est celui de la capsule).
+        let fenetre = app.windows.firstMatch.frame
+        let c = capsule.frame, b = barre.frame
+        print("CADRES capsule-prompt=\(c) barre-onglets=\(b) fenetre=\(fenetre)")
+        XCTAssertLessThanOrEqual(abs((c.minX - fenetre.minX) - (fenetre.maxX - c.maxX)), 2, "Barre de prompt décentrée")
+        if b.width < fenetre.width - 4 {
+            XCTAssertLessThanOrEqual(abs(c.minX - b.minX), 2, "Bord gauche non aligné sur la barre d'onglets")
+            XCTAssertLessThanOrEqual(abs(c.maxX - b.maxX), 2, "Bord droit non aligné sur la barre d'onglets")
+        }
         champ.tap()
         let clavier = app.keyboards.firstMatch
         XCTAssertTrue(clavier.waitForExistence(timeout: 10), "Le clavier ne s'est pas ouvert")

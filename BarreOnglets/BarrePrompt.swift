@@ -38,6 +38,9 @@ struct BarrePrompt: View {
         modele == "fuzti-auto" ? "Auto" : (Self.modeles.first { $0.id == modele }?.nom ?? "Auto")
     }
 
+    /// Hauteur au repos : une ligne de 36 pt et 6 pt de marge en haut et en bas.
+    static let hauteurRepos: CGFloat = 48
+
     private var tape: Bool { !saisie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -86,14 +89,8 @@ struct BarrePrompt: View {
         .padding(.horizontal, 8)
         .animation(.smooth(duration: 0.25), value: avecModele)
         .onChange(of: focus.wrappedValue) { _, f in if !f { modeleOuvert = false } }
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: 28).fill(Color(red: 0.08, green: 0.11, blue: 0.17, opacity: 0.55))
-                RoundedRectangle(cornerRadius: 28)
-                    .strokeBorder(Color(red: 0.85, green: 0.92, blue: 0.98, opacity: focus.wrappedValue ? 0.7 : 0.36),
-                                  lineWidth: focus.wrappedValue ? 1 : 0.75)
-            }
-        }
+        // Même verre et même capsule que la barre d'onglets système (aucun fond fait main).
+        .modifier(VerreBarreOnglets(rayon: Self.hauteurRepos / 2))
         // Conteneur : `.contain` garde les identifiants des enfants (champ-prompt, puce-modele…) ; l'identifiant
         // « capsule-prompt » est celui de la capsule entière (le test mesure son bas, puce Auto comprise).
         .accessibilityElement(children: .contain)

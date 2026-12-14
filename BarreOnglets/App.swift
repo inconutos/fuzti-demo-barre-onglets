@@ -75,6 +75,8 @@ struct RacineOnglets: View {
 struct AccueilDemo: View {
     @State private var saisie = ""
     @FocusState private var focus: Bool
+    /// Marges de la barre d'onglets système : la barre de prompt a exactement la même longueur.
+    @State private var marges = MargesBarreOnglets.secours
 
     private static let image: UIImage? = UIImage(named: "terrasse")
 
@@ -84,9 +86,11 @@ struct AccueilDemo: View {
             .contentShape(Rectangle())
             .onTapGesture { focus = false }
             .accessibilityIdentifier("accueil-fond")
+            .lireMargesBarreOnglets($marges)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 BarrePrompt(saisie: $saisie, focus: $focus)
-                    .padding(.horizontal, 12)
+                    .padding(.leading, marges.gauche)
+                    .padding(.trailing, marges.droite)
                     .padding(.bottom, 8)
             }
     }

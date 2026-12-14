@@ -4,7 +4,7 @@ Mini-app SwiftUI autonome (iOS 18+, `com.fuzti.demo.barre`). Elle n'a aucune dé
 
 - Cinq onglets : Accueil `house`, Bureau `briefcase`, Messages `bubble.left` (badge 3), Wallet `wallet.bifold` et Profil `person.crop.circle`.
 - Bureau, Messages, Wallet, Profil : image de fond de la vraie page en plein écran (`BarreOnglets/Resources/fond-bureau.png`, `fond-messages.png`, `fond-wallet.png`, `fond-profil.png`), fond sombre si elle manque.
-- Accueil : l'image `terrasse.png` en plein écran, ou un fond sombre si elle est absente. Pour l'image, déposez `terrasse.png` dans `BarreOnglets/Resources/`. Au-dessus de la barre d'onglets se trouve la barre « Parle à Fuzti » : bouton + et ses options, indice vivant, micro, puce Auto visible seulement pendant la saisie (menu des modèles Fuzti Auto, GPT, Claude, Grok, Gemini, DeepSeek et réflexion Rapide / Équilibré / Approfondi). Pas de bouton d’appel.
+- Accueil : l'image `terrasse.png` en plein écran, ou un fond sombre si elle est absente. Pour l'image, déposez `terrasse.png` dans `BarreOnglets/Resources/`. Au-dessus de la barre d'onglets se trouve la barre « Parle à Fuzti » : bouton + et ses options, indice vivant, micro, même verre Liquid Glass natif, même capsule et même longueur que la barre d’onglets ; puce Auto visible seulement pendant la saisie (menu des modèles Fuzti Auto, GPT, Claude, Grok, Gemini, DeepSeek et réflexion Rapide / Équilibré / Approfondi). Pas de bouton d’appel.
 - Mode sombre forcé.
 
 ## Lancer en local
