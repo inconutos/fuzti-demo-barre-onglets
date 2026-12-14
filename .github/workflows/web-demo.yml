@@ -1,0 +1,66 @@
+name: Démo barres site (captures WebKit)
+
+# Les barres du bas de fuzti.com (nav-bar.tsx, voice-composer.tsx, barre-fuzty.tsx et barres-ios26.css recopiés à
+# l'identique) rendues par WebKit (Playwright) au format iPhone 17 Pro : site-repos.png, site-clavier.png,
+# site-configurer.png, site-stop-file.png. Aucun secret, aucun service payant.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: web-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  captures-site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: web-demo
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web-demo/package-lock.json
+
+      - name: Dépendances
+        run: npm ci --no-audit --no-fund
+
+      - name: Navigateur WebKit (cache)
+        id: pw
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-webkit-${{ runner.os }}-${{ hashFiles('web-demo/package-lock.json') }}
+
+      - name: WebKit et ses bibliothèques
+        run: |
+          if [ "${{ steps.pw.outputs.cache-hit }}" = "true" ]; then npx playwright install-deps webkit; else npx playwright install --with-deps webkit; fi
+
+      - name: Captures (Playwright, WebKit)
+        env:
+          CI: "1"
+        run: |
+          set -euo pipefail
+          mkdir -p captures
+          npm test
+          ls -la captures
+          for e in repos clavier configurer stop-file; do test -s "captures/site-$e.png" || { echo "::error::site-$e.png absente"; exit 1; }; done
+
+      - name: Artefact (captures)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: web-captures
+          path: web-demo/captures/*.png
+          if-no-files-found: warn
+          retention-days: 14
