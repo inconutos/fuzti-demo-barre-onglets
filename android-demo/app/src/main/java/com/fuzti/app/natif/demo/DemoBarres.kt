@@ -69,7 +69,8 @@ import kotlinx.coroutines.launch
  * L'écran de démo (propre à ce dépôt, pas une copie de l'app) : l'équivalent Android de l'Accueil de la démo iOS
  * (BarreOnglets/App.swift et BarrePrompt.swift) autour des composables recopiés à l'identique :
  * - le décor terrasse.png en plein écran (capturé pour le verre) ;
- * - BarreOngletsVerre (5 onglets, badge 3 sur Messages, comme la démo iOS) ;
+ * - BarreOngletsVerre (5 onglets, badge 3 sur Messages, comme la démo iOS) ; l'onglet Bureau affiche la page native
+ *   BureauDemo (BureauDemo.kt, comme Bureau.swift), sans barre de prompt ;
  * - au-dessus, la carte de réponse simulée (démo seulement, comme carteReponse d'iOS), FileAttenteFuzti et
  *   BarreSaisieFuzti, posés comme BarrePrompt.kt : 8 dp au-dessus de la barre d'onglets ou du clavier ;
  * - une conversation simulée sans réseau (même règle que ConversationSimulee d'iOS), menée par FileEnvoisFuzti.
@@ -174,7 +175,10 @@ fun DemoBarres(
 
     Box(Modifier.fillMaxSize().background(Color(0xFF101114))) {
         Box(Modifier.fillMaxSize().capturerFond(fond)) {
-            if (decor != null) {
+            if (actif == Onglet.BUREAU) {
+                // Le Bureau : la page native (BureauDemo.kt, comme Bureau.swift), capturée pour le verre des onglets.
+                BureauDemo()
+            } else if (decor != null) {
                 Image(decor, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             } else {
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF2A2F3A), Color(0xFF14161B)))))
@@ -190,11 +194,12 @@ fun DemoBarres(
             modifier = Modifier.align(Alignment.BottomCenter),
         )
 
-        if (focalise && clavierSimule > 0.dp) {
+        // Comme la démo iOS : pas de barre « Parle à Fuzti » sur le Bureau.
+        if (actif != Onglet.BUREAU && focalise && clavierSimule > 0.dp) {
             ClavierSimule(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(clavierSimule))
         }
 
-        Column(
+        if (actif != Onglet.BUREAU) Column(
             Modifier
                 .align(Alignment.BottomStart)
                 .fillMaxWidth()

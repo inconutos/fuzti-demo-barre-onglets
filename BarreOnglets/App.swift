@@ -28,6 +28,8 @@ struct BarreOngletsApp: App {
 /// normal, test XCUITest) : `courant == nil` et le comportement est strictement identique.
 enum EtatDemo: String, CaseIterable {
     case accueil, clavier, texte, configurer, reflexion, reponse, file, bureau, messages, wallet, profil, verre
+    /// Bureau défilé jusqu'à la dernière conversation (Bureau.swift).
+    case bureauBas = "bureau-bas"
 
     /// nil = lancement normal : aucun changement de comportement.
     static let courant: EtatDemo? = UserDefaults.standard.string(forKey: "FZEtat").flatMap(EtatDemo.init(rawValue:))
@@ -35,7 +37,7 @@ enum EtatDemo: String, CaseIterable {
     /// L'onglet affiché au lancement.
     var onglet: Onglet {
         switch self {
-        case .bureau: .bureau
+        case .bureau, .bureauBas: .bureau
         case .messages, .verre: .messages
         case .wallet: .wallet
         case .profil: .profil
@@ -78,10 +80,13 @@ struct RacineOnglets: View {
             ForEach(Onglet.allCases, id: \.self) { o in
                 Tab(o.titre, systemImage: o.symbole, value: o) {
                     NavigationStack {
-                        // Barre du haut masquée, sauf sur Messages : elle y porte l'entrée « Composants en verre ».
+                        // Barre du haut masquée, sauf sur Messages (entrée « Composants en verre ») et sur le Bureau
+                        // (grand titre système « Bureau »).
                         ecran(o)
-                            .toolbar(o == .messages ? .visible : .hidden, for: .navigationBar)
+                            .toolbar(o == .messages || o == .bureau ? .visible : .hidden, for: .navigationBar)
                     }
+                    // Le Bureau est une page claire, comme sur le site (la barre d'onglets n'est pas touchée).
+                    .environment(\.colorScheme, o == .bureau ? .light : .dark)
                 }
                 .badge(o == .messages ? nonLus : 0)
             }
@@ -93,6 +98,8 @@ struct RacineOnglets: View {
         case .accueil: AccueilDemo()
         // Messages : le fond de la page et, dans la barre du haut, l'entrée de l'écran « Composants en verre » (DemoVerre.swift).
         case .messages: MessagesDemo()
+        // Bureau : la page native (Bureau.swift), plus l'image plate fond-bureau.png.
+        case .bureau: BureauDemo()
         default: EcranFond(titre: o.titre, image: "fond-" + o.rawValue)
         }
     }

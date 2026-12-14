@@ -104,3 +104,36 @@ test('clair', async ({page}) => {
   await expect(page.getByLabel('Parle à Fuzti', {exact: true})).toHaveCSS('color', 'rgb(29, 29, 31)');
   await capturer(page, 'clair');
 });
+
+// Le Bureau (?bureau, src/bureau.tsx), à l'identique de la page native iOS (Bureau.swift) : page claire
+// (data-fz-clair), onglet Bureau actif, pas de barre « Parle à Fuzti ». site-bureau.png (haut de page) et
+// site-bureau-bas.png (défilé jusqu'en bas : « Mes conversations » et la dernière ligne au-dessus de la barre d'onglets).
+async function ouvrirBureau(page) {
+  await page.goto('/?bureau');
+  await expect(page.locator('nav.fz-navbar')).toBeVisible();
+  await expect(page.locator('.dz')).toHaveAttribute('data-fz-clair', '');
+  await expect(page.getByRole('heading', {level: 1, name: 'Bureau'})).toBeVisible();
+  await expect(page.locator('nav.fz-navbar .fz-navbar-tab', {hasText: 'Bureau'})).toHaveAttribute('data-on', '');
+  await expect(page.locator('form.lk-in')).toHaveCount(0);
+  await expect(page.getByTestId('bureau-transactions')).toBeVisible();
+  await page.evaluate(() => document.fonts?.ready);
+  // Les images (illustration, vignettes) sont décodées avant la capture.
+  await page.evaluate(() => Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((ok) => { i.onload = i.onerror = () => ok(null); })))));
+}
+
+test('bureau', async ({page}) => {
+  await ouvrirBureau(page);
+  for (const id of ['bureau-illustration', 'bureau-biens', 'bureau-fichiers', 'bureau-creations', 'bureau-favoris']) await expect(page.getByTestId(id)).toBeVisible();
+  await capturer(page, 'bureau');
+});
+
+test('bureau-bas', async ({page}) => {
+  await ouvrirBureau(page);
+  await page.getByTestId('bureau').evaluate((e) => e.scrollTo(0, e.scrollHeight));
+  await expect(page.getByTestId('bureau-tri')).toBeAttached();
+  // La dernière conversation est entièrement au-dessus de la barre d'onglets.
+  const derniere = await page.getByTestId('conversation-voyage').boundingBox();
+  const barre = await page.locator('nav.fz-navbar').boundingBox();
+  expect(derniere && barre && derniere.y + derniere.height <= barre.y + 1).toBeTruthy();
+  await capturer(page, 'bureau-bas');
+});

@@ -3,7 +3,7 @@
 Projet Gradle autonome qui héberge les composables recopiés **à l'identique** de l'app privée
 (`app/src/main/java/com/fuzti/app/natif/ui/barres/` et `ui/theme/` : ne pas modifier) et en tire une capture par état
 sur la JVM (Robolectric, rendu natif et matériel, Roborazzi) : `captures/android-repos.png`, `android-clavier.png`,
-`android-configurer.png`, `android-stop-file.png` — écran 402 × 874 dp à 3× (1206 × 2622 px), mode sombre.
+`android-configurer.png`, `android-stop-file.png`, et le Bureau (`demo/BureauDemo.kt`, page native comme `Bureau.swift`) : `android-bureau.png`, `android-bureau-bas.png` — écran 402 × 874 dp à 3× (1206 × 2622 px), mode sombre.
 
 - Versions : celles de l'app privée (`gradle/libs.versions.toml` = `reference-prive/libs.versions.toml` + Robolectric
   4.14.1, Roborazzi 1.38.0) : AGP 8.7.3, Kotlin 2.0.21, Compose BOM 2024.12.01. Pas de wrapper Gradle : Gradle 8.11.1.
