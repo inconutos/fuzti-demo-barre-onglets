@@ -1,7 +1,7 @@
 // Construit la page de démo (dist/) avec esbuild : src/main.tsx, les fichiers de verbatim/ tels quels, et pour chaque
 // import relatif d'un fichier absent de ce dépôt, le bouchon de même nom dans stubs/ (« next/link » → stubs/next-link.tsx).
 import {build} from 'esbuild';
-import {copyFileSync, existsSync, mkdirSync, cpSync, readdirSync, statSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, cpSync, statSync} from 'node:fs';
 import {basename, dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -53,8 +53,3 @@ cpSync(join(ici, 'public'), join(ici, 'dist'), {recursive: true});
 const terrasse = resolve(ici, '../BarreOnglets/Resources/terrasse.png');
 if (existsSync(terrasse)) copyFileSync(terrasse, join(ici, 'dist/terrasse.png'));
 else console.warn('terrasse.png absente : fond sombre.');
-// Le Bureau (?bureau) : l'illustration et les vignettes de la page native iOS, lues depuis BarreOnglets/Resources.
-const ressources = resolve(ici, '../BarreOnglets/Resources');
-const bureau = existsSync(ressources) ? readdirSync(ressources).filter((f) => /^bureau-.*\.jpg$/.test(f)) : [];
-for (const f of bureau) copyFileSync(join(ressources, f), join(ici, 'dist', f));
-if (bureau.length === 0) console.warn('Images du Bureau absentes (BarreOnglets/Resources/bureau-*.jpg).');

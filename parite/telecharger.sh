@@ -66,25 +66,6 @@ if [ -n "$IOS" ]; then
 else
   echo "::warning::aucun artefact iOS demo-barre-onglets-ios26 disponible"
 fi
-# iOS, états du Bureau : l'artefact captures-rapides-barre-onglets (08-bureau.png, 13-bureau-bas.png) d'un run terminé
-# de captures-rapides.yml de ce commit, sinon du plus récent qui l'a encore ; rangé dans ios/rapides/ (aucun nom ne se
-# mélange à ceux de demo.yml). Jamais attendu ; absent : « capture absente ».
-rapides_runs=$( {
-  gh api "repos/$REPO/actions/workflows/captures-rapides.yml/runs?head_sha=$SHA&status=completed&per_page=5" --jq '.workflow_runs[].id'
-  gh api "repos/$REPO/actions/workflows/captures-rapides.yml/runs?status=completed&per_page=30" --jq '.workflow_runs[].id'
-} 2>/dev/null | awk '!vu[$0]++')
-RAPIDES=""
-for id in $rapides_runs; do
-  n=$(gh api "repos/$REPO/actions/runs/$id/artifacts?name=captures-rapides-barre-onglets" --jq '[.artifacts[] | select(.expired == false)] | length' 2>/dev/null || echo 0)
-  if [ "${n:-0}" -gt 0 ]; then RAPIDES=$id; break; fi
-done
-if [ -n "$RAPIDES" ]; then
-  telecharger "$RAPIDES" captures-rapides-barre-onglets "$DOSSIER/ios/rapides" || echo "::warning::artefact captures-rapides illisible"
-  echo "iOS (captures rapides) : run $RAPIDES, commit $(gh api "repos/$REPO/actions/runs/$RAPIDES" --jq .head_sha 2>/dev/null || echo inconnu)"
-  rm -f "$DOSSIER/ios/rapides/build.log"
-else
-  echo "::warning::aucun artefact captures-rapides-barre-onglets disponible (états du Bureau sans iPhone)"
-fi
 # La vidéo iOS n'est pas utile ici.
 find "$DOSSIER/ios" -name '*.mp4' -delete 2>/dev/null || true
 find "$DOSSIER" -name '*.png' | sort

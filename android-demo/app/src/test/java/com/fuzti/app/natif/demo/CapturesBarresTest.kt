@@ -15,7 +15,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
@@ -40,8 +39,6 @@ import org.robolectric.annotation.GraphicsMode
  * Même suite d'interactions que le test iOS : « Bonjour Fuzti » tapé, puce → feuille Configurer (capture), puis
  * Réflexion « Approfondi » et Terminé avant la réponse (la puce montre « Auto Approfondi »), envoi de « Bonjour Fuzti »,
  * puis « Et pour demain ? » mis en file pendant la réponse (capture).
- * Et le Bureau (page native BureauDemo, comme Bureau.swift) : android-bureau.png (haut de page) et
- * android-bureau-bas.png (défilé jusqu'à la dernière conversation).
  * Écran 402 × 874 dp à 3× (1206 × 2622 px, comme l'iPhone 17 Pro), mode sombre.
  */
 @RunWith(AndroidJUnit4::class)
@@ -165,39 +162,6 @@ class CapturesBarresTest {
         compose.onNode(hasText("Bonjour Fuzti") and hasAnyAncestor(hasTestTag("carte-reponse"))).assertExists()
         compose.onNodeWithTag("bouton-stop").assertExists()
         capturer("stop-file")
-    }
-
-    /** Le Bureau, atteint par un vrai clic sur l'onglet (comme le test iOS) : page native, sans barre de prompt. */
-    private fun ouvrirBureau() {
-        demarrer()
-        compose.onNodeWithContentDescription("Bureau").performClick()
-        compose.waitForIdle()
-        compose.onNodeWithTag("bureau").assertExists()
-        compose.onNodeWithTag("bureau-titre").assertExists()
-        compose.onNodeWithTag("bureau-transactions").assertExists()
-        compose.onAllNodesWithTag("champ-prompt").assertCountEquals(0)
-    }
-
-    @Test
-    fun bureau() {
-        ouvrirBureau()
-        for (id in listOf("bureau-illustration", "bureau-biens", "bureau-fichiers", "bureau-creations", "bureau-favoris")) {
-            compose.onNodeWithTag(id).assertExists()
-        }
-        capturer("bureau")
-    }
-
-    /** Défilé jusqu'en bas : « Mes conversations », son tri et la dernière ligne au-dessus de la barre d'onglets. */
-    @Test
-    fun bureauBas() {
-        ouvrirBureau()
-        val liste = compose.onNodeWithTag("bureau-liste")
-        // Élément 4 : la section des conversations ; la liste s'arrête à son bout (dernière ligne + marge du bas).
-        liste.performScrollToIndex(4)
-        compose.waitForIdle()
-        compose.onNodeWithTag("bureau-tri").assertExists()
-        compose.onNodeWithTag("conversation-voyage").assertExists()
-        capturer("bureau-bas")
     }
 
     private companion object {

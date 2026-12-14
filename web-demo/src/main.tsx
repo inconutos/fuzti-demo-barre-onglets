@@ -8,12 +8,10 @@ import {useEffect, useRef, useState, type FocusEvent} from 'react';
 import {createRoot} from 'react-dom/client';
 import './base.css';
 import '../verbatim/demo/theme-tokens.css';
-import './bureau.css';
 import '../verbatim/demo/barres-ios26.css';
 import {FzNavBar} from '../verbatim/demo/nav-bar.js';
 import {VoiceComposer} from '../verbatim/demo/voice-composer.js';
 import type {MessageEnFile} from '../verbatim/demo/barre-fuzty.js';
-import {BureauPage} from './bureau.js';
 
 const TEXTE = 'Avec plaisir ! Je regarde ça pour toi : je compare les meilleures options, je vérifie les prix et les délais, puis je te propose un récapitulatif clair. Tu pourras choisir en un geste.';
 const LIBELLES = {home: 'Accueil', transactions: 'Bureau', messages: 'Messages', wallet: 'Wallet', profile: 'Profil'};
@@ -23,9 +21,6 @@ const TEST = PARAMS.has('test');
 /** ?clair : une page claire (comme le Bureau) : data-fz-clair sur la racine .dz, comme shell.tsx le pose sur fuzti.com
  *  pour Bureau, Wallet, Profil et leurs sous-pages ; barres-ios26.css passe alors au verre blanc laiteux, encre sombre. */
 const CLAIR = PARAMS.has('clair');
-/** ?bureau : la page Bureau (src/bureau.tsx, à l'identique de Bureau.swift), page claire (data-fz-clair), onglet Bureau
- *  actif, sans barre « Parle à Fuzti » (comme la démo iOS). */
-const BUREAU = PARAMS.has('bureau');
 
 /** Conversation simulée, mêmes règles que l'app (FileEnvois) : un envoi pendant une réponse rejoint la file. */
 function useConversation() {
@@ -97,10 +92,6 @@ function Demo() {
   const c = useConversation();
   const surFocus = (e: FocusEvent<HTMLDivElement>) => setFocus(e.target instanceof HTMLInputElement);
   const surBlur = () => window.setTimeout(() => setFocus(document.activeElement instanceof HTMLInputElement), 0);
-  if (BUREAU) return <div className="dz" data-fz-theme="fuzty-bleu" data-fz-clair="">
-    <BureauPage />
-    <FzNavBar current="/personal/transactions" labels={LIBELLES} exemples={false} />
-  </div>;
   return <div className="dz" data-fz-theme="fuzty-bleu" data-fz-clair={CLAIR ? '' : undefined} data-clavier={focus ? 'ouvert' : undefined}>
     {CLAIR ? <PageClaire /> : <div className="demo-decor" aria-hidden="true" />}
     <div className="demo-pile lk gc" onFocus={surFocus} onBlur={surBlur}>

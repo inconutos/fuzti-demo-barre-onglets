@@ -103,14 +103,12 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
           xcrun simctl install "$UDID" "$APP"
           i=0
-          # bureau-bas en dernier : les numéros des captures existantes ne changent pas (08-bureau.png, 13-bureau-bas.png).
-          # Pas d'état « menu de tri ouvert » : un Picker en menu ne s'ouvre pas de façon fiable par programme.
-          for e in accueil clavier texte configurer reflexion reponse file bureau messages wallet profil verre bureau-bas; do
+          for e in accueil clavier texte configurer reflexion reponse file bureau messages wallet profil verre; do
             i=$((i+1))
             xcrun simctl terminate "$UDID" com.fuzti.demo.barre 2>/dev/null || true
             xcrun simctl launch "$UDID" com.fuzti.demo.barre -FZEtat "$e" >/dev/null
             # Clavier et feuille : animations du système (feuille 0,6 s après le focus, menu 0,8 s après la feuille).
-            case "$e" in configurer) sleep 4 ;; reflexion) sleep 5 ;; clavier|texte|bureau-bas) sleep 3 ;; *) sleep 2 ;; esac
+            case "$e" in configurer) sleep 4 ;; reflexion) sleep 5 ;; clavier|texte) sleep 3 ;; *) sleep 2 ;; esac
             xcrun simctl io "$UDID" screenshot "sortie/captures/$(printf '%02d' $i)-$e.png" >/dev/null
             echo "Capture $e"
           done

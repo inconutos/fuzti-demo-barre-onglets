@@ -2,7 +2,7 @@
 
 Rend les deux barres du bas du site (barre d'onglets en capsule de verre et « Parle à Fuzti ») au format de
 l'iPhone 17 Pro (402 × 874, 3×, tactile, mode sombre) dans WebKit (Playwright), et en tire une capture par état :
-`site-repos.png`, `site-clavier.png`, `site-configurer.png`, `site-stop-file.png`, `site-bureau.png`, `site-bureau-bas.png` (dossier `captures/` ; Bureau : `?bureau`, `src/bureau.tsx`, à l’identique de la page native iOS `Bureau.swift`), sur le
+`site-repos.png`, `site-clavier.png`, `site-configurer.png`, `site-stop-file.png` (dossier `captures/`), sur le
 décor sombre de l'Accueil comme la démo iOS ; et `site-clair.png` : une page claire façon Bureau (`/?clair` :
 `data-fz-clair` sur la racine `.dz`, comme le pose `shell.tsx` sur fuzti.com pour Bureau, Wallet, Profil), où
 `barres-ios26.css` passe les deux barres au verre blanc laiteux, encre #1d1d1f et onglet actif #0058B8.
