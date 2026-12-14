@@ -60,6 +60,8 @@ struct RacineOnglets: View {
     @ViewBuilder private func ecran(_ o: Onglet) -> some View {
         switch o {
         case .accueil: AccueilDemo()
+        // Messages : le fond de la page et, par-dessus, l'entrée de l'écran « Composants en verre » (DemoVerre.swift).
+        case .messages: MessagesDemo()
         default: EcranFond(titre: o.titre, image: "fond-" + o.rawValue)
         }
     }

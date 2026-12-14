@@ -1,7 +1,10 @@
 import XCTest
 
 /// Démo filmée : chaque onglet touché lentement, puis appui long + glissé sur la barre de l'Accueil au Profil et
-/// retour (la loupe Liquid Glass suit le doigt), puis ouverture du clavier dans la barre « Parle à Fuzti ».
+/// retour (la loupe Liquid Glass suit le doigt), puis ouverture du clavier dans la barre « Parle à Fuzti » (deux
+/// rangées, puce « Auto Équilibré » → feuille « Configurer » → menu Réflexion, réponse simulée avec Stop, message mis
+/// en file d'attente puis annulé), puis
+/// l'écran « Composants en verre » (onglet Messages) : sélecteurs segmentés et boutons en verre système.
 /// Les captures sont jointes au résultat et, si `FZ_CAPTURES` est donné (`TEST_RUNNER_FZ_CAPTURES`), écrites en PNG.
 final class DemoBarreOngletsUITests: XCTestCase {
 
@@ -92,6 +95,74 @@ final class DemoBarreOngletsUITests: XCTestCase {
             }
         }
 
+        // 3 bis. Clavier ouvert : deux rangées dans la même capsule ; le rond d'envoi n'apparaît qu'avec du texte.
+        print("CADRE capsule clavier ouvert=\(capsule.frame)")
+        XCTAssertGreaterThanOrEqual(capsule.frame.height, 76, "Clavier ouvert : la barre ne passe pas en deux rangées")
+        let envoyer = app.buttons["bouton-envoyer"]
+        XCTAssertTrue(envoyer.waitForExistence(timeout: 3), "Rond d'envoi absent alors que du texte est saisi")
+        if puce.exists, envoyer.exists {
+            XCTAssertGreaterThan(envoyer.frame.minY, champ.frame.minY + 10, "Le rond d'envoi n'est pas sur la rangée basse")
+            XCTAssertTrue(puce.label.contains("Équilibré") || puce.label.contains("Rapide") || puce.label.contains("Approfondi"),
+                          "La puce ne montre pas la réflexion : \(puce.label)")
+        }
+
+        // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
+        puce.tap()
+        let termine = app.buttons["reglages-termine"]
+        XCTAssertTrue(termine.waitForExistence(timeout: 5), "Feuille « Configurer » non ouverte")
+        pause(1.5)
+        capturer(app, "13a-feuille-configurer")
+        for id in ["reglage-modele", "reglage-reflexion", "reglage-vitesse"] {
+            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3), "Ligne absente : \(id)")
+        }
+        XCTAssertTrue(app.buttons["reglages-reinitialiser"].exists, "« Réinitialiser » absent")
+        let reflexion = app.buttons["reglage-reflexion"]
+        if reflexion.exists {
+            reflexion.tap()
+            let approfondi = app.buttons["Approfondi"]
+            XCTAssertTrue(approfondi.waitForExistence(timeout: 5), "Menu Réflexion non ouvert")
+            pause(1.5)
+            capturer(app, "13b-menu-reflexion")
+            if approfondi.exists { approfondi.tap() }
+            pause(1)
+        }
+        capturer(app, "13c-reflexion-approfondi")
+        termine.tap()
+        let fermee = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: termine)],
+                                      timeout: 5)
+        XCTAssertEqual(fermee, .completed, "La feuille « Configurer » ne s'est pas fermée")
+        pause(1.2)
+        XCTAssertTrue(puce.waitForExistence(timeout: 5) && puce.label.contains("Approfondi"),
+                      "La puce ne reflète pas le choix « Approfondi »")
+
+        // 3 quater. Réponse simulée : champ vide, le rond devient Stop. Un message envoyé pendant la réponse va dans la
+        // file d'attente (la réponse n'est pas coupée) ; Stop arrête la réponse, la file reste ; la croix l'annule.
+        if !clavier.exists { champ.tap() }
+        if envoyer.waitForExistence(timeout: 3) { envoyer.tap() }
+        let stop = app.buttons["bouton-stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 5), "Bouton Stop absent pendant la réponse")
+        pause(2.5)
+        capturer(app, "13d-reponse-stop")
+        champ.typeText("Et pour demain ?")
+        XCTAssertTrue(envoyer.waitForExistence(timeout: 3), "Le rond d'envoi ne revient pas pendant la réponse")
+        XCTAssertFalse(stop.exists, "Stop reste affiché alors que du texte est saisi")
+        envoyer.tap()
+        let enFile = app.descendants(matching: .any).matching(identifier: "file-message").firstMatch
+        XCTAssertTrue(enFile.waitForExistence(timeout: 5), "Le message n'est pas mis en file d'attente")
+        XCTAssertTrue(stop.waitForExistence(timeout: 3), "La réponse a été coupée par l'envoi")
+        pause(2)
+        capturer(app, "13e-message-en-file")
+        stop.tap()
+        pause(1.2)
+        XCTAssertFalse(stop.exists, "Stop n'a pas arrêté la réponse")
+        XCTAssertTrue(enFile.exists, "La file d'attente a disparu après Stop")
+        capturer(app, "13f-apres-stop-file-gardee")
+        let annuler = app.buttons["file-annuler"]
+        if annuler.waitForExistence(timeout: 3) { annuler.tap() }
+        pause(1.2)
+        XCTAssertFalse(enFile.exists, "La croix n'a pas retiré le message de la file")
+        capturer(app, "13g-file-annulee")
+
         // 4. Clavier fermé (toucher hors du champ, en haut de l'écran) : la barre de prompt revient juste au-dessus
         // de la barre d'onglets.
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3)).tap()
@@ -108,7 +179,63 @@ final class DemoBarreOngletsUITests: XCTestCase {
             XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt est restée en l'air après la fermeture (écart \(ecart) pt)")
         }
         pause(2)
-        capturer(app, "15-fin")
+        capturer(app, "15-accueil-fin")
+
+        // 5. Composants en verre système, depuis l'onglet Messages : sélecteurs segmentés et boutons `.glass` /
+        // `.glassProminent`, cibles d'au moins 44 pt.
+        onglet(app, "Messages").tap()
+        pause(1.5)
+        let entree = app.buttons["ouvrir-demo-verre"]
+        guard entree.waitForExistence(timeout: 10) else {
+            XCTFail("Bouton « Composants en verre » introuvable sur Messages")
+            capturer(app, "16-entree-verre-introuvable")
+            return
+        }
+        capturer(app, "16-messages-entree-verre")
+        print("CADRE ouvrir-demo-verre=\(entree.frame)")
+        XCTAssertGreaterThanOrEqual(entree.frame.height, 44, "Cible trop petite : ouvrir-demo-verre")
+        entree.tap()
+        pause(2)
+        capturer(app, "17-composants-verre")
+        for id in ["demo-contacts", "demo-plus", "demo-nouvelle", "demo-principal"] {
+            let b = app.buttons[id]
+            if b.waitForExistence(timeout: 5) {
+                print("CADRE \(id)=\(b.frame)")
+                XCTAssertGreaterThanOrEqual(b.frame.height, 44, "Cible trop petite : \(id) (\(b.frame.height) pt)")
+            } else {
+                XCTFail("Bouton absent : \(id)")
+            }
+        }
+        for (i, segment) in ["Appels", "Ventes", "Discussions", "Services"].enumerated() {
+            let s = app.buttons[segment]
+            if s.waitForExistence(timeout: 5) {
+                print("CADRE segment \(segment)=\(s.frame)")
+                s.tap()
+                pause(1.5)
+                XCTAssertTrue(s.isSelected, "Segment non sélectionné : \(segment)")
+                capturer(app, String(format: "%02d-segment-%@", 18 + i, segment.lowercased()))
+            } else {
+                XCTFail("Segment absent : \(segment)")
+            }
+        }
+        // Appui long sur le bouton principal : la réaction interactive du verre est filmée.
+        let principal = app.buttons["demo-principal"]
+        if principal.exists {
+            principal.press(forDuration: 1.2)
+            pause(1)
+            capturer(app, "22-bouton-principal")
+        }
+        // Retour par le bouton système de la barre de navigation.
+        let retour = app.navigationBars.buttons.firstMatch
+        if retour.waitForExistence(timeout: 5) {
+            retour.tap()
+            pause(1.5)
+            XCTAssertTrue(entree.waitForExistence(timeout: 5), "Retour à Messages impossible")
+        } else {
+            XCTFail("Bouton retour introuvable")
+        }
+        pause(1.5)
+        capturer(app, "23-fin")
     }
 
     /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
