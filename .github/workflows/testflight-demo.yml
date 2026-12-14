@@ -4,6 +4,9 @@ name: TestFlight Fuzti Démo (com.fuzti.demo.barre)
 # BarreOnglets/, BarreOngletsUITests/ et project.yml viennent tels quels de la branche privée : toutes les surcharges
 # (identifiant, nom affiché, chiffrement, numéros de version) sont faites ICI, en réglages xcodebuild, puis contrôlées
 # (et corrigées au besoin) par PlistBuddy dans l'archive avant l'export.
+# Icône : catalogue Assets.xcassets/AppIcon.appiconset créé pendant le job (dossier testflight-icone/, hors BarreOnglets/)
+# depuis .github/testflight-assets/, ajouté à la cible app par une spec XcodeGen temporaire qui inclut project.yml
+# sans le modifier ; Assets.car, CFBundleIconName et l'icône 120x120 sont contrôlés dans l'archive avant l'export.
 #
 # Archive Release NON signée (cible app seule, aucun test, aucun simulateur), signature à l'export :
 #  a) secret IOS_PROFILE_APPSTORE présent : signature manuelle (certificat Apple Distribution + profil App Store) ;
@@ -107,12 +110,45 @@ jobs:
           rm -rf ~/.xcodegen-bin
           mv "$T/xcodegen" ~/.xcodegen-bin
 
+      - name: Catalogue d'icône (hors BarreOnglets/)
+        run: |
+          set -euo pipefail
+          # Catalogue créé pendant le job à partir de .github/testflight-assets/ (rien n'est ajouté à BarreOnglets/).
+          ICONES="testflight-icone/Assets.xcassets"
+          rm -rf testflight-icone
+          mkdir -p "$ICONES/AppIcon.appiconset"
+          printf '{"info":{"author":"xcode","version":1}}\n' > "$ICONES/Contents.json"
+          cp .github/testflight-assets/AppIcon-Contents.json "$ICONES/AppIcon.appiconset/Contents.json"
+          cp .github/testflight-assets/AppIcon-1024.png "$ICONES/AppIcon.appiconset/AppIcon-1024.png"
+          plutil -lint "$ICONES/Contents.json" "$ICONES/AppIcon.appiconset/Contents.json"
+          LARGEUR=$(sips -g pixelWidth "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/pixelWidth/ {print $2}')
+          HAUTEUR=$(sips -g pixelHeight "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/pixelHeight/ {print $2}')
+          ALPHA=$(sips -g hasAlpha "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/hasAlpha/ {print $2}')
+          echo "Icône source : ${LARGEUR}x${HAUTEUR}, alpha=$ALPHA"
+          test "$LARGEUR" = 1024 && test "$HAUTEUR" = 1024 || { echo "::error::L'icône doit faire 1024x1024"; exit 1; }
+          test "$ALPHA" = no || { echo "::error::L'icône App Store ne doit pas avoir de canal alpha"; exit 1; }
+          # Spec XcodeGen temporaire : inclut project.yml tel quel ; la fusion XcodeGen est additive
+          # (les tableaux sont concaténés), le catalogue s'ajoute donc aux sources de la cible app.
+          cat > project-testflight.yml <<'YML'
+          include:
+            - project.yml
+          targets:
+            BarreOnglets:
+              sources:
+                - path: testflight-icone/Assets.xcassets
+              settings:
+                base:
+                  ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+          YML
+
       - name: Projet (XcodeGen)
         run: |
           set -euo pipefail
           ~/.xcodegen-bin/bin/xcodegen --version
-          ~/.xcodegen-bin/bin/xcodegen generate --spec project.yml
+          ~/.xcodegen-bin/bin/xcodegen generate --spec project-testflight.yml
           test -d BarreOnglets.xcodeproj
+          grep -q 'Assets.xcassets' BarreOnglets.xcodeproj/project.pbxproj || { echo "::error::Catalogue d'icône absent du projet généré"; exit 1; }
+          grep -q 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon' BarreOnglets.xcodeproj/project.pbxproj || { echo "::error::ASSETCATALOG_COMPILER_APPICON_NAME absent du projet généré"; exit 1; }
 
       - name: Archive Release non signée (cible app seule)
         env:
@@ -129,6 +165,7 @@ jobs:
             PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
             INFOPLIST_KEY_CFBundleDisplayName="$NOM_AFFICHE" \
             INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO \
+            ASSETCATALOG_COMPILER_APPICON_NAME=AppIcon \
             MARKETING_VERSION="$MARKETING_VERSION" \
             CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
             COMPILER_INDEX_STORE_ENABLE=NO > "$SORTIE/archive.log" 2>&1
@@ -174,6 +211,35 @@ jobs:
           echo "CFBundleDisplayName = $(lire CFBundleDisplayName)"
           echo "ITSAppUsesNonExemptEncryption = $(lire ITSAppUsesNonExemptEncryption)"
           echo "CFBundleShortVersionString = $(lire CFBundleShortVersionString), CFBundleVersion = $(lire CFBundleVersion)"
+
+      - name: Contrôle de l'icône dans l'app archivée
+        run: |
+          set -euo pipefail
+          APP="$ARCHIVE/Products/Applications/BarreOnglets.app"
+          PLIST="$APP/Info.plist"
+          PB=/usr/libexec/PlistBuddy
+          test -f "$APP/Assets.car" || { echo "::error::Assets.car absent de l'app archivée"; exit 1; }
+          echo "Assets.car : $(stat -f %z "$APP/Assets.car") octets"
+          NOM_ICONE=$("$PB" -c 'Print :CFBundleIconName' "$PLIST" 2>/dev/null || true)
+          echo "CFBundleIconName = $NOM_ICONE"
+          test "$NOM_ICONE" = AppIcon || { echo "::error::CFBundleIconName = '$NOM_ICONE' (AppIcon attendu)"; exit 1; }
+          echo "CFBundleIcons :"
+          "$PB" -c 'Print :CFBundleIcons' "$PLIST" || { echo "::error::CFBundleIcons absent de l'Info.plist"; exit 1; }
+          echo "Fichiers d'icône à la racine de l'app :"
+          ls -l "$APP" | grep -i 'AppIcon' || { echo "::error::Aucun PNG AppIcon* dans l'app archivée"; exit 1; }
+          A120=""
+          for f in "$APP"/AppIcon*.png; do
+            L=$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')
+            H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/ {print $2}')
+            echo "  $(basename "$f") : ${L}x${H}"
+            if [ "$L" = 120 ] && [ "$H" = 120 ]; then A120="$(basename "$f")"; fi
+          done
+          # 120x120 iPhone (erreur Apple 90022) : normalement AppIcon60x60@2x.png.
+          test -n "$A120" || { echo "::error::Aucune icône 120x120 iPhone dans l'app archivée"; exit 1; }
+          echo "Icône 120x120 iPhone : $A120"
+          echo "Icônes dans Assets.car :"
+          xcrun --sdk iphoneos assetutil --info "$APP/Assets.car" 2>/dev/null \
+            | grep -E '"(Name|RenditionName|PixelWidth)"' | grep -iE 'AppIcon|PixelWidth' | paste - - | sort -u | head -20 || true
 
       - name: Signature à l'export + envoi TestFlight
         env:
