@@ -1,6 +1,6 @@
 // Copie conforme de code/app-native/ios-swiftui/Fuzti/Features/BarreSaisie.swift (même barre que l'app).
-
 import SwiftUI
+import UIKit
 
 // La barre de saisie de Fuzti, commune à l'Accueil et au grand chat (demande du fondateur, 14/12, sur le modèle des
 // apps iOS de ChatGPT et Cursor) :
@@ -148,6 +148,9 @@ struct BarreSaisieFuzti: View {
         .modifier(VerreBarreOnglets(rayon: Self.hauteurRepos / 2))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("capsule-prompt")
+        // Le clavier est fermé dans la même transaction que la montée de la feuille (une seule transition : la feuille
+        // monte pendant que le clavier descend) et reste fermé tant que la feuille et ses menus sont ouverts ; il revient
+        // à sa fermeture.
         .sheet(isPresented: $configurer, onDismiss: { focus.wrappedValue = true }) {
             FeuilleConfigurer()
         }
@@ -170,7 +173,9 @@ struct BarreSaisieFuzti: View {
             .onAppear { withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { pouls = true } }
             .accessibilityElement(children: .combine)
         } else {
-            TextField("", text: $saisie, prompt: Text(deploye ? inviteSaisie : inviteRepos).foregroundStyle(.secondary), axis: .vertical)
+            // Invite au contraste système standard (secondaryLabel), sans l'atténuation de la vibrance du verre.
+            TextField("", text: $saisie, prompt: Text(deploye ? inviteSaisie : inviteRepos).foregroundStyle(Color(uiColor: .secondaryLabel)),
+                      axis: .vertical)
                 .font(.body)
                 .lineLimit(1...5)
                 .foregroundStyle(.primary)
@@ -205,7 +210,7 @@ struct BarreSaisieFuzti: View {
     /// La puce : le modèle, puis la réflexion en gris (« Auto Équilibré ») ; elle ouvre la feuille « Configurer ».
     private var puce: some View {
         let reflexion = ReglagesFuzti.nom(ReglagesFuzti.effortNormalise(effort), ReglagesFuzti.efforts)
-        return Button { configurer = true } label: {
+        return Button(action: ouvrirConfigurer) {
             HStack(spacing: 5) {
                 Text(ReglagesFuzti.modeleCourt(modele)).foregroundStyle(.primary)
                 Text(reflexion).foregroundStyle(.secondary)
@@ -220,6 +225,15 @@ struct BarreSaisieFuzti: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Configurer : " + ReglagesFuzti.nom(modele, ReglagesFuzti.modeles) + ", " + reflexion)
         .accessibilityIdentifier("puce-modele")
+    }
+
+    /// Une seule transition : le clavier descend pendant que la feuille monte ; la barre garde ses deux rangées
+    /// (`configurer` maintient `deploye`), elle ne retombe pas en une ligne.
+    private func ouvrirConfigurer() {
+        withAnimation(.smooth(duration: 0.3)) {
+            configurer = true
+            focus.wrappedValue = false
+        }
     }
 
     private var boutonMicro: some View {
@@ -368,13 +382,17 @@ struct FeuilleConfigurer: View {
             Button { fermer() } label: {
                 Text("Terminé").font(.headline).frame(maxWidth: .infinity)
             }
-            .boutonVerre(principal: true)
+            .modifier(BoutonTermine())
             .padding(.horizontal, 20)
             .padding(.bottom, 12)
             .accessibilityIdentifier("reglages-termine")
         }
+        // Le clavier ne pousse jamais la feuille : elle garde sa hauteur, ses lignes restent visibles.
+        .ignoresSafeArea(.keyboard, edges: .bottom)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
+        // `.contain` : l'identifiant de la feuille ne remplace pas ceux de ses boutons (reglages-termine…).
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("feuille-configurer")
     }
 
@@ -412,5 +430,26 @@ struct FeuilleConfigurer: View {
             .contentShape(Rectangle())
         }
         .accessibilityIdentifier(id)
+    }
+}
+
+/// « Terminé » : la grande capsule du bas, en verre neutre clair (teinte blanche, texte noir), pas l'accent cyan.
+private struct BoutonTermine: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+                .buttonStyle(.glassProminent)
+                .tint(Color.white.opacity(0.88))
+                .foregroundStyle(Color.black)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+        } else {
+            content
+                .buttonStyle(.borderedProminent)
+                .tint(Color.white.opacity(0.9))
+                .foregroundStyle(Color.black)
+                .buttonBorderShape(.capsule)
+                .controlSize(.large)
+        }
     }
 }

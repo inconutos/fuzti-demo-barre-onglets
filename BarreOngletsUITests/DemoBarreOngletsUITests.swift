@@ -108,25 +108,37 @@ final class DemoBarreOngletsUITests: XCTestCase {
 
         // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
         puce.tap()
-        let termine = app.buttons["reglages-termine"]
-        XCTAssertTrue(termine.waitForExistence(timeout: 5), "Feuille « Configurer » non ouverte")
+        // Par identifiant, ou à défaut par libellé (« Terminé »).
+        let termine = bouton(app, id: "reglages-termine", libelle: "Terminé")
+        XCTAssertTrue(termine.waitForExistence(timeout: 8), "Feuille « Configurer » non ouverte")
         pause(1.5)
         capturer(app, "13a-feuille-configurer")
-        for id in ["reglage-modele", "reglage-reflexion", "reglage-vitesse"] {
-            XCTAssertTrue(app.buttons[id].waitForExistence(timeout: 3), "Ligne absente : \(id)")
+        // Une seule transition : clavier fermé pendant toute la feuille.
+        XCTAssertFalse(clavier.exists, "Le clavier reste ouvert par-dessus la feuille « Configurer »")
+        let lignes = [("reglage-modele", "Modèle"), ("reglage-reflexion", "Réflexion"), ("reglage-vitesse", "Vitesse")]
+        for (id, titre) in lignes {
+            XCTAssertTrue(bouton(app, id: id, libelle: titre).waitForExistence(timeout: 3), "Ligne absente : \(titre)")
         }
-        XCTAssertTrue(app.buttons["reglages-reinitialiser"].exists, "« Réinitialiser » absent")
-        let reflexion = app.buttons["reglage-reflexion"]
+        XCTAssertTrue(bouton(app, id: "reglages-reinitialiser", libelle: "Réinitialiser").exists, "« Réinitialiser » absent")
+        let hautTermine = termine.frame.minY
+        let reflexion = bouton(app, id: "reglage-reflexion", libelle: "Réflexion")
         if reflexion.exists {
             reflexion.tap()
             let approfondi = app.buttons["Approfondi"]
             XCTAssertTrue(approfondi.waitForExistence(timeout: 5), "Menu Réflexion non ouvert")
             pause(1.5)
             capturer(app, "13b-menu-reflexion")
+            XCTAssertFalse(clavier.exists, "Le clavier réapparaît quand le menu Réflexion s'ouvre")
             if approfondi.exists { approfondi.tap() }
             pause(1)
         }
         capturer(app, "13c-reflexion-approfondi")
+        // La feuille garde sa hauteur et ses lignes après le menu.
+        XCTAssertFalse(clavier.exists, "Le clavier est revenu après le menu Réflexion")
+        XCTAssertLessThanOrEqual(abs(termine.frame.minY - hautTermine), 2, "La feuille « Configurer » a changé de hauteur")
+        for (id, titre) in lignes {
+            XCTAssertTrue(bouton(app, id: id, libelle: titre).exists, "Ligne disparue après le menu : \(titre)")
+        }
         termine.tap()
         let fermee = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: termine)],
                                       timeout: 5)
@@ -241,6 +253,12 @@ final class DemoBarreOngletsUITests: XCTestCase {
     /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
     /// `textFields` (un TextField SwiftUI, même `axis: .vertical`, est un champ de texte pour XCUITest).
     @MainActor
+    /// Un bouton par son identifiant d'accessibilité, ou à défaut par le début de son libellé.
+    private func bouton(_ app: XCUIApplication, id: String, libelle: String) -> XCUIElement {
+        let p = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@", id, libelle, libelle + ",")
+        return app.buttons.matching(p).firstMatch
+    }
+
     private func champPrompt(_ app: XCUIApplication) -> XCUIElement? {
         let parIdentifiant = app.textFields["champ-prompt"]
         let parTexte = app.textFields.matching(NSPredicate(

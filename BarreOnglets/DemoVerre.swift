@@ -1,20 +1,27 @@
 import SwiftUI
 import UIKit
 
-/// Onglet Messages de la démo : le fond de la vraie page, et par-dessus un bouton de verre système qui ouvre l'écran
-/// « Composants en verre ».
+/// Onglet Messages de la démo : le fond de la vraie page, et en bas de la liste un bouton de verre système qui ouvre
+/// l'écran « Composants en verre ».
 struct MessagesDemo: View {
     var body: some View {
+        // L'entrée est posée en bas de la liste, juste au-dessus de la barre d'onglets (zone sûre), alignée à droite :
+        // elle ne cache plus la première conversation.
         EcranFond(titre: "Messages", image: "fond-messages")
-            .overlay {
-                NavigationLink {
-                    DemoVerre()
-                } label: {
-                    Label("Composants en verre", systemImage: "sparkles")
-                        .font(.body.weight(.semibold))
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                HStack {
+                    Spacer(minLength: 0)
+                    NavigationLink {
+                        DemoVerre()
+                    } label: {
+                        Label("Composants en verre", systemImage: "sparkles")
+                            .font(.subheadline.weight(.semibold))
+                    }
+                    .boutonVerre()
+                    .accessibilityIdentifier("ouvrir-demo-verre")
                 }
-                .boutonVerre()
-                .accessibilityIdentifier("ouvrir-demo-verre")
+                .padding(.horizontal, 16)
+                .padding(.bottom, 10)
             }
     }
 }
