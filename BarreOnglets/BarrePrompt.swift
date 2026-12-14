@@ -83,7 +83,8 @@ struct BarrePrompt: View {
                                   lineWidth: focus.wrappedValue ? 1 : 0.75)
             }
         }
-        .accessibilityIdentifier("barre-prompt")
+        // Conteneur seulement : aucun identifiant ici, il écraserait celui du champ (« champ-prompt ») et des boutons.
+        .accessibilityElement(children: .contain)
     }
 
     @ViewBuilder private var champ: some View {

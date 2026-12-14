@@ -16,6 +16,9 @@ final class DemoBarreOngletsUITests: XCTestCase {
 
         let barre = app.tabBars.firstMatch
         XCTAssertTrue(barre.waitForExistence(timeout: 30), "Barre d'onglets système introuvable")
+        // La notification du simulateur « Ready for Apple Intelligence » peut couvrir le haut de l'écran : on la laisse
+        // arriver, puis on la referme si elle est là.
+        fermerNotifications()
         for t in titres { XCTAssertTrue(onglet(app, t).waitForExistence(timeout: 10), "Onglet absent : \(t)") }
         pause(2)
         capturer(app, "00-accueil")
@@ -42,20 +45,67 @@ final class DemoBarreOngletsUITests: XCTestCase {
         XCTAssertTrue(onglet(app, "Accueil").isSelected, "Le glissé retour ne s'est pas arrêté sur Accueil")
 
         // 3. Clavier ouvert dans la barre de prompt.
-        let champ = app.textFields["champ-prompt"].exists ? app.textFields["champ-prompt"] : app.textViews["champ-prompt"]
-        XCTAssertTrue(champ.waitForExistence(timeout: 10), "Champ « Parle à Fuzti » introuvable")
+        fermerNotifications(attente: 1)
+        guard let champ = champPrompt(app) else {
+            XCTFail("Champ « Parle à Fuzti » introuvable")
+            capturer(app, "12-champ-introuvable")
+            return
+        }
         if barre.exists {
             XCTAssertLessThanOrEqual(champ.frame.maxY, barre.frame.minY + 1, "La barre de prompt passe sous la barre d'onglets")
         }
         champ.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "Le clavier ne s'est pas ouvert")
+        let clavier = app.keyboards.firstMatch
+        XCTAssertTrue(clavier.waitForExistence(timeout: 10), "Le clavier ne s'est pas ouvert")
         pause(1)
         champ.typeText("Bonjour Fuzti")
-        pause(1.5)
+        // Clavier gardé ouvert 3 s : la puce Auto reste visible au-dessus du clavier.
+        pause(3)
         capturer(app, "12-clavier-ouvert")
-        XCTAssertLessThanOrEqual(champ.frame.maxY, app.keyboards.firstMatch.frame.minY + 1, "Le clavier cache la barre de prompt")
+        let puce = app.buttons["puce-modele"]
+        if clavier.exists {
+            XCTAssertLessThanOrEqual(champ.frame.maxY, clavier.frame.minY + 1, "Le clavier cache le champ de prompt")
+            if puce.exists {
+                XCTAssertLessThanOrEqual(puce.frame.maxY, clavier.frame.minY + 1, "Le clavier cache la puce Auto")
+            } else {
+                XCTFail("Puce Auto introuvable avec le clavier ouvert")
+            }
+        }
         pause(2)
         capturer(app, "13-fin")
+    }
+
+    /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
+    /// `textFields` (un TextField SwiftUI, même `axis: .vertical`, est un champ de texte pour XCUITest).
+    @MainActor
+    private func champPrompt(_ app: XCUIApplication) -> XCUIElement? {
+        let parIdentifiant = app.textFields["champ-prompt"]
+        let parTexte = app.textFields.matching(NSPredicate(
+            format: "label BEGINSWITH %@ OR placeholderValue BEGINSWITH %@", "Parle à Fuzti", "Parle à Fuzti")).firstMatch
+        let fin = Date().addingTimeInterval(10)
+        repeat {
+            if parIdentifiant.exists { return parIdentifiant }
+            if parTexte.exists { return parTexte }
+            pause(0.5)
+        } while Date() < fin
+        return nil
+    }
+
+    /// Referme les bannières du simulateur (« Ready for Apple Intelligence »…) en les poussant vers le haut.
+    @MainActor
+    private func fermerNotifications(attente: TimeInterval = 4) {
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let banniere = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS[c] %@ OR identifier == %@", "Apple Intelligence", "NotificationShortLookView"))
+            .firstMatch
+        guard banniere.waitForExistence(timeout: attente) else { return }
+        let f = banniere.frame
+        if f.width > 1, f.height > 1, f.minY.isFinite {
+            let haut = springboard.coordinate(withNormalizedOffset: .zero)
+            let depart = haut.withOffset(CGVector(dx: f.midX, dy: f.midY))
+            depart.press(forDuration: 0.05, thenDragTo: haut.withOffset(CGVector(dx: f.midX, dy: max(0, f.minY - 120))))
+        }
+        pause(1)
     }
 
     @MainActor
