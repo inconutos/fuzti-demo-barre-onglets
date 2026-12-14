@@ -60,7 +60,7 @@ struct RacineOnglets: View {
     @ViewBuilder private func ecran(_ o: Onglet) -> some View {
         switch o {
         case .accueil: AccueilDemo()
-        default: EcranTitre(titre: o.titre)
+        default: EcranFond(titre: o.titre, image: "fond-" + o.rawValue)
         }
     }
 }
@@ -107,16 +107,34 @@ struct AccueilDemo: View {
     }
 }
 
-/// Les autres onglets : un simple titre sur fond sombre.
-struct EcranTitre: View {
+/// Les autres onglets : l'image de fond de la vraie page (`Resources/fond-<onglet>.png`) en plein écran, alignée en
+/// haut ; si elle manque, un fond sombre avec le titre de l'onglet. Pas de barre de prompt sur ces onglets (l'app
+/// n'en a pas).
+struct EcranFond: View {
     let titre: String
+    let image: String
+
     var body: some View {
-        ZStack {
-            Color(red: 0.05, green: 0.06, blue: 0.1).ignoresSafeArea()
-            Text(titre)
-                .font(.largeTitle.weight(.semibold))
-                .foregroundStyle(.white)
-                .accessibilityIdentifier("titre-" + titre)
+        Group {
+            if let ui = UIImage(named: image) {
+                GeometryReader { g in
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: g.size.width, height: g.size.height, alignment: .top)
+                        .clipped()
+                }
+                .accessibilityLabel(titre)
+            } else {
+                ZStack {
+                    Color(red: 0.05, green: 0.06, blue: 0.1)
+                    Text(titre)
+                        .font(.largeTitle.weight(.semibold))
+                        .foregroundStyle(.white)
+                }
+            }
         }
+        .ignoresSafeArea()
+        .accessibilityIdentifier("titre-" + titre)
     }
 }

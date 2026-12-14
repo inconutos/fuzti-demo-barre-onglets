@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// La barre « Parle à Fuzti » de la démo, reprise de la mise en page de la PR (capsule de rayon 28, champ en haut,
-/// puis le bouton +, la puce « Auto » et le micro ; pas de bouton d'appel), redessinée ici avec des SF Symbols.
+/// La barre « Parle à Fuzti » de la démo (capsule de rayon 28 ; au repos une ligne : +, texte vivant, micro ; la puce
+/// « Auto » seulement pendant la saisie ; pas de bouton d'appel), redessinée ici avec des SF Symbols.
 /// Le bouton + ouvre ses options, le micro passe en dictée simulée, l'indice du champ change toutes les 3 s.
 /// Le menu de la puce reprend celui de l'app : modèles Fuzti Auto, GPT, Claude, Grok, Gemini, DeepSeek et la
 /// réflexion Rapide / Équilibré / Approfondi.
@@ -59,22 +59,33 @@ struct BarrePrompt: View {
         }
     }
 
+    /// La puce du modèle n'est montrée que pendant la saisie (champ focalisé, clavier sorti).
+    private var avecModele: Bool { focus.wrappedValue && !dictee }
+
+    /// Au repos : une seule ligne compacte (+, texte vivant, micro). Pendant la saisie, la puce Auto apparaît dessous,
+    /// juste au-dessus du clavier, en fondu (même mouvement que le clavier, aucun saut).
     private var capsule: some View {
-        VStack(spacing: 0) {
-            champ.frame(minHeight: 48, alignment: .topLeading)
-            HStack(spacing: 9) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .center, spacing: 6) {
                 rond(plusOuvert ? "xmark" : "plus", libelle: plusOuvert ? "Fermer le menu" : "Ajouter") {
                     modeleOuvert = false
                     plusOuvert.toggle()
                 }
-                if !dictee { pilule }
-                Spacer(minLength: 0)
+                champ
                 boutonMicro
             }
-            .frame(height: 32)
+            .frame(minHeight: 36)
+            if avecModele {
+                pilule
+                    .padding(.leading, 2)
+                    .padding(.bottom, 2)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
         }
         .padding(.vertical, 6)
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
+        .animation(.smooth(duration: 0.25), value: avecModele)
+        .onChange(of: focus.wrappedValue) { _, f in if !f { modeleOuvert = false } }
         .background {
             ZStack {
                 RoundedRectangle(cornerRadius: 28).fill(Color(red: 0.08, green: 0.11, blue: 0.17, opacity: 0.55))
@@ -84,7 +95,7 @@ struct BarrePrompt: View {
             }
         }
         // Conteneur : `.contain` garde les identifiants des enfants (champ-prompt, puce-modele…) ; l'identifiant
-        // « capsule-prompt » est celui de la capsule entière (le test mesure son bas, rangée + / Auto comprise).
+        // « capsule-prompt » est celui de la capsule entière (le test mesure son bas, puce Auto comprise).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("capsule-prompt")
     }
@@ -95,7 +106,7 @@ struct BarrePrompt: View {
                 Circle().fill(Color(red: 0.9, green: 0.28, blue: 0.3)).frame(width: 8, height: 8).opacity(pouls ? 1 : 0.4)
                 Text("Dictée en cours…").font(.system(size: 17)).foregroundStyle(.white.opacity(0.92))
             }
-            .padding(.leading, 16).padding(.vertical, 4)
+            .padding(.leading, 4).padding(.vertical, 4)
             .frame(maxWidth: .infinity, alignment: .leading)
             .frame(height: 30)
             .onAppear { withAnimation(.easeInOut(duration: 0.55).repeatForever(autoreverses: true)) { pouls = true } }
@@ -109,7 +120,7 @@ struct BarrePrompt: View {
                 .focused(focus)
                 .onSubmit { saisie = "" }
                 .padding(.vertical, 4)
-                .padding(.leading, 16).padding(.trailing, 6)
+                .padding(.leading, 4).padding(.trailing, 4)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Parle à Fuzti")
                 .accessibilityIdentifier("champ-prompt")

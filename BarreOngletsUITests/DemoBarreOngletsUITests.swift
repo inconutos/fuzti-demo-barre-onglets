@@ -59,6 +59,9 @@ final class DemoBarreOngletsUITests: XCTestCase {
             XCTAssertGreaterThanOrEqual(ecart, -1, "La barre de prompt passe sous la barre d'onglets")
             XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt flotte au-dessus de la barre d'onglets (écart \(ecart) pt)")
         }
+        // Au repos : une seule ligne, la puce du modèle n'est pas affichée.
+        let puce = app.buttons["puce-modele"]
+        XCTAssertFalse(puce.exists, "La puce Auto est affichée au repos (clavier fermé)")
         champ.tap()
         let clavier = app.keyboards.firstMatch
         XCTAssertTrue(clavier.waitForExistence(timeout: 10), "Le clavier ne s'est pas ouvert")
@@ -67,7 +70,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
         // Clavier gardé ouvert 3 s : la puce Auto reste visible au-dessus du clavier.
         pause(3)
         capturer(app, "12-clavier-ouvert")
-        let puce = app.buttons["puce-modele"]
+        XCTAssertTrue(puce.waitForExistence(timeout: 3), "La puce Auto n'apparaît pas clavier ouvert")
         if clavier.exists {
             let ecart = clavier.frame.minY - capsule.frame.maxY
             XCTAssertGreaterThanOrEqual(ecart, -1, "Le clavier cache la barre de prompt")
@@ -86,6 +89,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
                                      timeout: 10)
         XCTAssertEqual(ferme, .completed, "Le clavier ne s'est pas refermé")
         pause(1.5)
+        XCTAssertFalse(puce.exists, "La puce Auto reste affichée après la fermeture du clavier")
         capturer(app, "14-clavier-ferme")
         XCTAssertTrue(barre.waitForExistence(timeout: 5), "La barre d'onglets n'est pas revenue")
         if barre.exists {
