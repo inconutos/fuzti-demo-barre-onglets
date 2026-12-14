@@ -1,22 +1,42 @@
 import SwiftUI
 
 /// La barre « Parle à Fuzti » de la démo, reprise de la mise en page de la PR (capsule de rayon 28, champ en haut,
-/// puis le bouton +, la puce « Auto », le micro et l'appel), redessinée ici avec des SF Symbols, sans aucun code de
-/// l'app. Le bouton + ouvre ses options, le micro passe en dictée simulée, l'indice du champ change toutes les 3 s.
+/// puis le bouton +, la puce « Auto » et le micro ; pas de bouton d'appel), redessinée ici avec des SF Symbols.
+/// Le bouton + ouvre ses options, le micro passe en dictée simulée, l'indice du champ change toutes les 3 s.
+/// Le menu de la puce reprend celui de l'app : modèles Fuzti Auto, GPT, Claude, Grok, Gemini, DeepSeek et la
+/// réflexion Rapide / Équilibré / Approfondi.
 struct BarrePrompt: View {
     @Binding var saisie: String
     var focus: FocusState<Bool>.Binding
 
     @State private var plusOuvert = false
     @State private var modeleOuvert = false
-    @State private var modele = "Auto"
+    @State private var modele = "fuzti-auto"
+    @State private var effort = "normal"
     @State private var dictee = false
     @State private var pouls = false
     @State private var indice = 0
 
     private static let indices = ["Parle à Fuzti…", "Parle à Fuzti… un trajet ?", "Parle à Fuzti… une annonce ?",
                                   "Parle à Fuzti… un rappel ?"]
-    private static let modeles = ["Auto", "Rapide", "Réflexion"]
+    /// Les modèles du menu « Auto » de l'app (id, nom, marque).
+    private static let modeles: [Modele] = [
+        Modele(id: "fuzti-auto", nom: "Fuzti Auto", marque: "F"),
+        Modele(id: "chatgpt", nom: "GPT", marque: "G"),
+        Modele(id: "claude", nom: "Claude", marque: "C"),
+        Modele(id: "grok", nom: "Grok", marque: "X"),
+        Modele(id: "gemini", nom: "Gemini", marque: "Ge"),
+        Modele(id: "deepseek", nom: "DeepSeek", marque: "D"),
+    ]
+    /// La réflexion de l'app (id, nom).
+    private static let efforts: [Effort] = [
+        Effort(id: "rapide", nom: "Rapide"), Effort(id: "normal", nom: "Équilibré"), Effort(id: "poussee", nom: "Approfondi"),
+    ]
+
+    /// Le texte de la puce : « Auto » pour Fuzti Auto, sinon le nom du modèle.
+    private var pastille: String {
+        modele == "fuzti-auto" ? "Auto" : (Self.modeles.first { $0.id == modele }?.nom ?? "Auto")
+    }
 
     private var tape: Bool { !saisie.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
@@ -50,20 +70,6 @@ struct BarrePrompt: View {
                 if !dictee { pilule }
                 Spacer(minLength: 0)
                 boutonMicro
-                if !tape && !dictee {
-                    Button {} label: {
-                        Image(systemName: "phone.fill")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color(red: 0.04, green: 0.12, blue: 0.24))
-                            .frame(width: 32, height: 32)
-                            .background(Circle().fill(RadialGradient(colors: [Color(red: 0.72, green: 0.97, blue: 0.99),
-                                                                              Color(red: 0.33, green: 0.89, blue: 0.97)],
-                                                                     center: UnitPoint(x: 0.35, y: 0.28), startRadius: 0, endRadius: 31)))
-                    }
-                    .buttonStyle(.plain)
-                    .padding(.leading, 3)
-                    .accessibilityLabel("Appeler Fuzti")
-                }
             }
             .frame(height: 32)
         }
@@ -115,7 +121,7 @@ struct BarrePrompt: View {
             HStack(spacing: 4) {
                 Image(systemName: "sparkle").font(.system(size: 11, weight: .bold))
                     .foregroundStyle(Color(red: 0.96, green: 0.74, blue: 0.45))
-                Text(modele).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(pastille).font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Image(systemName: "chevron.down").font(.system(size: 9, weight: .bold))
                     .rotationEffect(.degrees(modeleOuvert ? 180 : 0)).opacity(0.8)
             }
@@ -127,7 +133,7 @@ struct BarrePrompt: View {
             .contentShape(Rectangle().inset(by: -9))
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Modèle : " + (modele == "Auto" ? "Fuzti Auto" : modele))
+        .accessibilityLabel("Modèle : " + (pastille == "Auto" ? "Fuzti Auto" : pastille))
         .accessibilityIdentifier("puce-modele")
     }
 
@@ -181,29 +187,88 @@ struct BarrePrompt: View {
 
     private var menuModeles: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(Self.modeles, id: \.self) { m in
-                Button {
-                    modele = m
-                    modeleOuvert = false
-                } label: {
-                    HStack {
-                        Text(m).font(.system(size: 15))
-                        Spacer()
-                        if m == modele { Image(systemName: "checkmark").font(.system(size: 13, weight: .semibold)) }
+            titreMenu("Modèle")
+            VStack(spacing: 2) {
+                ForEach(Self.modeles) { m in
+                    VStack(spacing: 0) {
+                        if m.id != Self.modeles.first?.id { Rectangle().fill(Color.white.opacity(0.07)).frame(height: 1) }
+                        ligneModele(id: m.id, nom: m.nom, marque: m.marque)
                     }
-                    .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .frame(height: 40)
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
+            titreMenu("Réflexion")
+            HStack(spacing: 4) {
+                ForEach(Self.efforts) { e in
+                    let on = e.id == effort
+                    Button { effort = e.id } label: {
+                        Text(e.nom)
+                            .font(.system(size: 12, weight: on ? .bold : .medium))
+                            .foregroundStyle(on ? Color(red: 0.08, green: 0.09, blue: 0.17) : Color.white.opacity(0.8))
+                            .lineLimit(1)
+                            .frame(maxWidth: .infinity, minHeight: 28)
+                            .background(on ? Color.white : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            .padding(3)
+            .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 12))
+            .padding(.horizontal, 4).padding(.bottom, 4)
         }
-        .padding(.vertical, 6)
-        .frame(width: 200)
-        .background(RoundedRectangle(cornerRadius: 20).fill(Color(red: 0.1, green: 0.12, blue: 0.18, opacity: 0.92)))
-        .padding(.leading, 40)
+        .padding(8)
+        .frame(width: 230)
+        .background {
+            ZStack {
+                RoundedRectangle(cornerRadius: 18).fill(.ultraThinMaterial)
+                RoundedRectangle(cornerRadius: 18).fill(Color(red: 22 / 255, green: 24 / 255, blue: 36 / 255, opacity: 0.62))
+            }
+            .shadow(color: Color.black.opacity(0.35), radius: 18, y: 16)
+        }
+        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.white.opacity(0.16), lineWidth: 1))
+        .foregroundStyle(Color.white)
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .accessibilityIdentifier("menu-modele")
+    }
+
+    private func titreMenu(_ t: String) -> some View {
+        Text(t.uppercased())
+            .font(.system(size: 10.5, weight: .bold))
+            .tracking(0.84)
+            .foregroundStyle(Color.white.opacity(0.55))
+            .padding(.top, 6).padding(.bottom, 4).padding(.horizontal, 8)
+            .accessibilityAddTraits(.isHeader)
+    }
+
+    private func ligneModele(id: String, nom: String, marque: String) -> some View {
+        let on = id == modele
+        let auto = id == "fuzti-auto"
+        return Button {
+            modele = id
+            modeleOuvert = false
+        } label: {
+            HStack(spacing: 10) {
+                Text(marque)
+                    .font(.system(size: 10.5, weight: .bold))
+                    .foregroundStyle(auto ? Color(red: 0.16, green: 0.1, blue: 0.03) : Color.white)
+                    .frame(width: 22, height: 22)
+                    .background(auto ? Color(red: 0.95, green: 0.76, blue: 0.31) : Color.white.opacity(0.14),
+                                in: RoundedRectangle(cornerRadius: 6))
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text(nom).font(.system(size: 14, weight: .medium))
+                    if auto { Text("par défaut").font(.system(size: 11)).foregroundStyle(Color.white.opacity(0.62)) }
+                }
+                Spacer(minLength: 0)
+                if on { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)) }
+            }
+            .padding(.vertical, 6).padding(.horizontal, 8)
+            .frame(minHeight: 40)
+            .background(Color.white.opacity(on ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 12))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private func ligne(_ symbole: String, _ titre: String) -> some View {
@@ -220,4 +285,17 @@ struct BarrePrompt: View {
         }
         .buttonStyle(.plain)
     }
+}
+
+/// Un modèle du menu « Auto ».
+private struct Modele: Identifiable {
+    let id: String
+    let nom: String
+    let marque: String
+}
+
+/// Un réglage de réflexion.
+private struct Effort: Identifiable {
+    let id: String
+    let nom: String
 }

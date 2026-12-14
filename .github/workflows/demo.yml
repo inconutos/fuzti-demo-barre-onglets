@@ -37,7 +37,11 @@ jobs:
           set -euo pipefail
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           xcodegen generate --spec project.yml
-          ! grep -R -n "UIDesignRequiresCompatibility" BarreOnglets project.yml || { echo "::error::UIDesignRequiresCompatibility interdit"; exit 1; }
+          test -d BarreOnglets.xcodeproj
+          xcodebuild -list -project BarreOnglets.xcodeproj
+          # Réglages réels seulement (pas les commentaires du code) : projet généré et réglages XcodeGen.
+          CLE=UIDesign""RequiresCompatibility
+          ! grep -n "$CLE" BarreOnglets.xcodeproj/project.pbxproj project.yml || { echo "::error::$CLE interdit dans les réglages du projet"; exit 1; }
 
       - name: Simulateur iPhone 17 Pro (iOS 26.x)
         run: |
@@ -55,10 +59,25 @@ jobs:
       - name: Build non signé
         run: |
           set -euo pipefail
-          xcodebuild build-for-testing -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Debug \
-            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            > "$SORTIE/build.log" 2>&1 || { grep -E ' error:' "$SORTIE/build.log" | head -60; tail -40 "$SORTIE/build.log"; exit 1; }
+          # Sans certificat : signature ad hoc du simulateur (« - »), sinon aucune signature.
+          construire() {
+            xcodebuild build-for-testing -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Debug \
+              -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" "$@" > "$SORTIE/build.log" 2>&1
+          }
+          if ! construire CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO DEVELOPMENT_TEAM=""; then
+            echo "Signature ad hoc refusée : nouvel essai sans signature."
+            construire CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+              || { grep -E ' error:' "$SORTIE/build.log" | head -60; tail -40 "$SORTIE/build.log"; exit 1; }
+          fi
+          # Info.plist réellement généré : pas d'option de compatibilité de l'ancien design, mode sombre, ressource.
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name 'BarreOnglets.app' | head -1)
+          test -n "$APP"
+          PLIST="$APP/Info.plist"
+          plutil -p "$PLIST"
+          CLE=UIDesign""RequiresCompatibility
+          if /usr/libexec/PlistBuddy -c "Print :$CLE" "$PLIST" >/dev/null 2>&1; then echo "::error::$CLE présent dans l'Info.plist"; exit 1; fi
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$PLIST")" = "com.fuzti.demo.barre"
+          if [ -f "$APP/terrasse.png" ]; then echo "Image terrasse.png embarquée."; else echo "Pas de terrasse.png : fond sombre."; fi
           echo "Build OK."
 
       - name: Test filmé (recordVideo h264)

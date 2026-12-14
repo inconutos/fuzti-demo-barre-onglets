@@ -20,10 +20,10 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.fuzti.demo.barre
         PRODUCT_NAME: BarreOnglets
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: Barre démo
+        INFOPLIST_KEY_CFBundleDisplayName: "Barre démo"
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_UIUserInterfaceStyle: Dark
-        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
         TARGETED_DEVICE_FAMILY: "1"
         CODE_SIGN_STYLE: Automatic
   BarreOngletsUITests:

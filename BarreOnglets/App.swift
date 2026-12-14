@@ -3,7 +3,7 @@ import UIKit
 
 /// Mini-démo autonome : la barre d'onglets OFFICIELLE d'Apple (TabView + API `Tab`). Compilée avec le SDK iOS 26,
 /// c'est la vraie barre Liquid Glass avec sa lentille native. Aucune personnalisation de la barre : ni fond, ni teinte,
-/// ni calque, ni `UIDesignRequiresCompatibility`.
+/// ni calque, ni option de compatibilité de l'ancien design dans l'Info.plist.
 @main
 struct BarreOngletsApp: App {
     var body: some Scene {
