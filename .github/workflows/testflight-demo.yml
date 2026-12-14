@@ -1,0 +1,287 @@
+name: TestFlight Fuzti Démo (com.fuzti.demo.barre)
+
+# Envoi de la démo « barre d'onglets » sur TestFlight, sous l'identifiant com.fuzti.demo.barre et le nom « Fuzti Démo ».
+# BarreOnglets/, BarreOngletsUITests/ et project.yml viennent tels quels de la branche privée : toutes les surcharges
+# (identifiant, nom affiché, chiffrement, numéros de version) sont faites ICI, en réglages xcodebuild, puis contrôlées
+# (et corrigées au besoin) par PlistBuddy dans l'archive avant l'export.
+#
+# Archive Release NON signée (cible app seule, aucun test, aucun simulateur), signature à l'export :
+#  a) secret IOS_PROFILE_APPSTORE présent : signature manuelle (certificat Apple Distribution + profil App Store) ;
+#  b) absent : signature automatique, Xcode crée le profil via la clé API (clé de rôle Admin nécessaire).
+# Puis envoi direct à App Store Connect (ExportOptions destination=upload). Dépôt public : aucun journal n'est publié
+# en artefact (ils citent l'équipe) ; les extraits utiles sont dans la console, où GitHub masque les secrets.
+#
+# Secrets GitHub Actions (jamais affichés) :
+#   APPLE_TEAM_ID, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8 (base64 du .p8),
+#   IOS_DIST_P12 (base64), IOS_DIST_P12_PASSWORD, IOS_PROFILE_APPSTORE (base64, optionnel).
+# Prérequis Apple : fiche d'app com.fuzti.demo.barre créée dans App Store Connect.
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Numéro de build (vide = numéro d'exécution GitHub)"
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-demo-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
+  BUNDLE_ID: com.fuzti.demo.barre
+  NOM_AFFICHE: "Fuzti Démo"
+  MARKETING_VERSION: "1.0"
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number != '' && inputs.build_number || github.run_number }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Vérifier les secrets Apple (sans les afficher)
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_APPSTORE: ${{ secrets.IOS_PROFILE_APPSTORE }}
+        run: |
+          set -euo pipefail
+          echo "ARCHIVE=$RUNNER_TEMP/BarreOnglets.xcarchive" >> "$GITHUB_ENV"
+          echo "SORTIE=$RUNNER_TEMP/sortie" >> "$GITHUB_ENV"
+          manquants=""
+          for nom in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 IOS_DIST_P12 IOS_DIST_P12_PASSWORD; do
+            if [ -z "${!nom}" ]; then manquants="$manquants $nom"; fi
+          done
+          if [ -n "$manquants" ]; then
+            echo "::error::Secrets GitHub manquants :$manquants (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          if [ -n "$IOS_PROFILE_APPSTORE" ]; then
+            echo "MODE_SIGNATURE=manuelle" >> "$GITHUB_ENV"
+            echo "Les 6 secrets requis sont présents ; profil App Store fourni : signature manuelle."
+          else
+            echo "MODE_SIGNATURE=automatique" >> "$GITHUB_ENV"
+            echo "Les 6 secrets requis sont présents ; pas de profil : signature automatique via la clé API (rôle Admin)."
+          fi
+          case "$BUILD_NUMBER" in
+            ''|*[!0-9.]*) echo "::error::Numéro de build invalide (chiffres et points seulement)"; exit 1 ;;
+          esac
+          echo "Build n° $BUILD_NUMBER, version $MARKETING_VERSION, identifiant $BUNDLE_ID"
+
+      - name: Xcode 26.x
+        run: |
+          set -euo pipefail
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+          xcodebuild -version | head -1 | grep -qE '^Xcode 26\.' || { echo "::error::Xcode 26.x requis"; exit 1; }
+
+      - name: Cache XcodeGen
+        id: cache-xcodegen
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: ~/.xcodegen-bin
+          key: xcodegen-${{ env.XCODEGEN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: XcodeGen (version épinglée)
+        if: steps.cache-xcodegen.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          T=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$T/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$T/xcodegen.zip" -d "$T"
+          rm -rf ~/.xcodegen-bin
+          mv "$T/xcodegen" ~/.xcodegen-bin
+
+      - name: Projet (XcodeGen)
+        run: |
+          set -euo pipefail
+          ~/.xcodegen-bin/bin/xcodegen --version
+          ~/.xcodegen-bin/bin/xcodegen generate --spec project.yml
+          test -d BarreOnglets.xcodeproj
+
+      - name: Archive Release non signée (cible app seule)
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$SORTIE"
+          # Le schéma BarreOnglets ne construit que l'app à l'archive (les tests UI ne sont que dans son action Test).
+          set +e
+          xcodebuild archive -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            INFOPLIST_KEY_CFBundleDisplayName="$NOM_AFFICHE" \
+            INFOPLIST_KEY_ITSAppUsesNonExemptEncryption=NO \
+            MARKETING_VERSION="$MARKETING_VERSION" \
+            CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            COMPILER_INDEX_STORE_ENABLE=NO > "$SORTIE/archive.log" 2>&1
+          CODE=$?
+          set -e
+          grep -E ' error:|\*\* ARCHIVE' "$SORTIE/archive.log" | head -60 || true
+          if [ $CODE -ne 0 ]; then echo "::error::Archive en échec (code $CODE)"; tail -40 "$SORTIE/archive.log"; exit $CODE; fi
+          test -d "$ARCHIVE/Products/Applications/BarreOnglets.app"
+
+      - name: Contrôle de l'Info.plist archivé (corrigé au besoin)
+        run: |
+          set -euo pipefail
+          APP="$ARCHIVE/Products/Applications/BarreOnglets.app"
+          PLIST="$APP/Info.plist"
+          PB=/usr/libexec/PlistBuddy
+          lire() { "$PB" -c "Print :$1" "$PLIST" 2>/dev/null || true; }
+          fixer() { # clé, type, valeur
+            "$PB" -c "Set :$1 \"$3\"" "$PLIST" 2>/dev/null || "$PB" -c "Add :$1 $2 \"$3\"" "$PLIST"
+          }
+          if [ "$(lire CFBundleIdentifier)" != "$BUNDLE_ID" ]; then
+            echo "::warning::CFBundleIdentifier = '$(lire CFBundleIdentifier)' : corrigé en $BUNDLE_ID"
+            fixer CFBundleIdentifier string "$BUNDLE_ID"
+          fi
+          if [ "$(lire CFBundleDisplayName)" != "$NOM_AFFICHE" ]; then
+            echo "::warning::CFBundleDisplayName = '$(lire CFBundleDisplayName)' : corrigé en $NOM_AFFICHE"
+            fixer CFBundleDisplayName string "$NOM_AFFICHE"
+          fi
+          if [ "$(lire ITSAppUsesNonExemptEncryption)" != "false" ]; then
+            echo "::warning::ITSAppUsesNonExemptEncryption = '$(lire ITSAppUsesNonExemptEncryption)' : corrigé en false"
+            fixer ITSAppUsesNonExemptEncryption bool false
+          fi
+          # L'identifiant de l'archive elle-même (lu par l'export) suit celui de l'app.
+          AP="$ARCHIVE/Info.plist"
+          if [ "$("$PB" -c 'Print :ApplicationProperties:CFBundleIdentifier' "$AP" 2>/dev/null || true)" != "$BUNDLE_ID" ]; then
+            "$PB" -c "Set :ApplicationProperties:CFBundleIdentifier $BUNDLE_ID" "$AP"
+          fi
+          # Contrôle final : échec si une valeur reste fausse.
+          test "$(lire CFBundleIdentifier)" = "$BUNDLE_ID"
+          test "$(lire CFBundleDisplayName)" = "$NOM_AFFICHE"
+          test "$(lire ITSAppUsesNonExemptEncryption)" = "false"
+          test "$(lire CFBundleVersion)" = "$BUILD_NUMBER"
+          echo "CFBundleIdentifier = $(lire CFBundleIdentifier)"
+          echo "CFBundleDisplayName = $(lire CFBundleDisplayName)"
+          echo "ITSAppUsesNonExemptEncryption = $(lire ITSAppUsesNonExemptEncryption)"
+          echo "CFBundleShortVersionString = $(lire CFBundleShortVersionString), CFBundleVersion = $(lire CFBundleVersion)"
+
+      - name: Signature à l'export + envoi TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_APPSTORE: ${{ secrets.IOS_PROFILE_APPSTORE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_api.p8"
+          P12="$RUNNER_TEMP/dist.p12"
+          PROF="$RUNNER_TEMP/app.mobileprovision"
+          KC="$RUNNER_TEMP/build.keychain-db"
+          KCPW="$(uuidgen)"
+          PROF_INSTALLE=""
+          nettoyer() {
+            rm -f "$KEY_PATH" "$P12" "$PROF"
+            if [ -n "$PROF_INSTALLE" ]; then rm -f "$PROF_INSTALLE"; fi
+            security delete-keychain "$KC" 2>/dev/null || true
+          }
+          trap nettoyer EXIT
+
+          printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH"
+
+          # Trousseau temporaire avec le certificat Apple Distribution (dans les deux modes).
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          printf '%s' "$IOS_DIST_P12" | base64 --decode > "$P12"
+          security import "$P12" -k "$KC" -P "$IOS_DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/xcodebuild >/dev/null
+          rm -f "$P12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          echo "Certificat importé dans le trousseau temporaire."
+
+          if [ "$MODE_SIGNATURE" = "manuelle" ]; then
+            printf '%s' "$IOS_PROFILE_APPSTORE" | base64 --decode > "$PROF"
+            security cms -D -i "$PROF" > "$RUNNER_TEMP/profil.plist"
+            PROF_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profil.plist")
+            PROF_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profil.plist")
+            PROF_APPID=$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:application-identifier' "$RUNNER_TEMP/profil.plist")
+            rm -f "$RUNNER_TEMP/profil.plist"
+            case "$PROF_APPID" in
+              *".$BUNDLE_ID") ;;
+              *) echo "::error::Le profil App Store fourni ne correspond pas à $BUNDLE_ID (identifiant du profil : ${PROF_APPID#*.})"; exit 1 ;;
+            esac
+            mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+            PROF_INSTALLE="$HOME/Library/MobileDevice/Provisioning Profiles/$PROF_UUID.mobileprovision"
+            cp "$PROF" "$PROF_INSTALLE"
+            echo "Profil installé : $PROF_NAME"
+            SIGNATURE_XML="<key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROF_NAME}</string></dict>"
+          else
+            SIGNATURE_XML="<key>signingStyle</key><string>automatic</string>"
+          fi
+
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            ${SIGNATURE_XML}
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>uploadSymbols</key><true/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          plutil -lint "$RUNNER_TEMP/ExportOptions.plist" >/dev/null
+
+          AUTH=(-authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          if [ "$MODE_SIGNATURE" = "automatique" ]; then AUTH=(-allowProvisioningUpdates "${AUTH[@]}"); fi
+
+          set +e
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" \
+            -exportPath "$RUNNER_TEMP/export" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            "${AUTH[@]}" > "$SORTIE/export.log" 2>&1
+          CODE=$?
+          set -e
+          tail -40 "$SORTIE/export.log"
+          if [ $CODE -ne 0 ]; then
+            if [ "$MODE_SIGNATURE" = "automatique" ] && grep -qiE 'role|admin|permission|not authorized|cloud signing|no profiles|provisioning profile|requires a provisioning|No Accounts|Account Holder' "$SORTIE/export.log"; then
+              echo "::error::Signature automatique refusée : la clé API App Store Connect doit avoir le rôle Admin pour que Xcode crée le profil App Store de $BUNDLE_ID. Soit créer une clé de rôle Admin, soit créer le profil App Store à la main (Certificates, Identifiers & Profiles) et le fournir en base64 dans le secret IOS_PROFILE_APPSTORE (signature manuelle)."
+            else
+              echo "::error::Export / envoi en échec (code $CODE, signature $MODE_SIGNATURE) : voir le journal ci-dessus."
+            fi
+            exit $CODE
+          fi
+          echo "Build $BUILD_NUMBER envoyé à App Store Connect : il apparaît dans TestFlight après le traitement Apple."
+
+      - name: Résumé
+        if: always()
+        run: |
+          {
+            echo "## TestFlight Fuzti Démo"
+            echo ""
+            echo "| | |"
+            echo "|---|---|"
+            echo "| Identifiant | \`$BUNDLE_ID\` |"
+            echo "| Nom affiché | $NOM_AFFICHE |"
+            echo "| Version | $MARKETING_VERSION ($BUILD_NUMBER) |"
+            echo "| Signature | ${MODE_SIGNATURE:-non déterminée} |"
+            echo "| Résultat | ${{ job.status }} |"
+          } >> "$GITHUB_STEP_SUMMARY"
