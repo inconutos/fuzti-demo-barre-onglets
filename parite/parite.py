@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Images de parité iPhone | Android | Site, une par état, et une planche de tous les états.
 
-    python3 parite/parite.py --ios DOSSIER --android DOSSIER --site DOSSIER --sortie DOSSIER
+    python3 parite/parite.py --ios DOSSIER --android DOSSIER --site DOSSIER --sortie DOSSIER [--sha SHA --ios-sha SHA]
 
 Les captures sont cherchées récursivement dans chaque dossier :
 - iOS (artefact « demo-barre-onglets-ios26 ») : 00-accueil.png, 12-clavier-ouvert.png, 13a-feuille-configurer.png,
   13e-message-en-file.png ;
 - Android : android-<état>.png ; site : site-<état>.png (état = repos, clavier, configurer, stop-file).
 Une capture absente devient un rectangle gris « capture absente » : le script n'échoue pas pour autant.
+Avec --ios-sha (commit du run iOS utilisé), la colonne iPhone porte son sha court ; s'il diffère de --sha (le commit
+de la parité), la mention « (capture iOS d'un commit précédent) » s'ajoute dessous, en gris.
 Sortie : parite-<état>.png et parite-toutes.png. Seule dépendance : Pillow.
 """
 from __future__ import annotations
@@ -85,18 +87,21 @@ def capture(chemin: Path | None) -> Image.Image:
     return vide
 
 
-def planche(titre: str, images: list[tuple[str, Image.Image, Path | None]]) -> Image.Image:
-    f_titre, f_col, f_src = police(52), police(34), police(18, grasse=False)
-    haut_titre, haut_col = 96, 64
-    largeur = MARGE * 2 + sum(im.width for _, im, _ in images) + ECART * (len(images) - 1)
+def planche(titre: str, images: list[tuple[str, str | None, Image.Image, Path | None]]) -> Image.Image:
+    """`images` : (libellé, sous-libellé en gris ou None, capture, fichier source)."""
+    f_titre, f_col, f_src, f_sous = police(52), police(34), police(18, grasse=False), police(22, grasse=False)
+    haut_titre, haut_col = 96, 96
+    largeur = MARGE * 2 + sum(im.width for _, _, im, _ in images) + ECART * (len(images) - 1)
     hauteur = MARGE + haut_titre + haut_col + HAUTEUR + 40 + MARGE // 2
     page = Image.new("RGB", (largeur, hauteur), FOND)
     d = ImageDraw.Draw(page)
     centrer(d, 0, MARGE + 58, largeur, titre, f_titre, TEXTE)
     x = MARGE
     y = MARGE + haut_titre + haut_col
-    for libelle, im, source in images:
-        centrer(d, x, y - 18, im.width, libelle, f_col, TEXTE)
+    for libelle, sous, im, source in images:
+        centrer(d, x, y - 50, im.width, libelle, f_col, TEXTE)
+        if sous:
+            centrer(d, x, y - 16, im.width, sous, f_sous, TEXTE_DOUX)
         page.paste(im, (x, y))
         d.rounded_rectangle((x - 1, y - 1, x + im.width, y + HAUTEUR), radius=6, outline=(70, 72, 80), width=1)
         note = source.name if source else "—"
@@ -111,8 +116,17 @@ def main() -> int:
     a.add_argument("--android", type=Path)
     a.add_argument("--site", type=Path)
     a.add_argument("--sortie", type=Path, default=Path("parite-sortie"))
+    a.add_argument("--sha", default="", help="commit de la parité")
+    a.add_argument("--ios-sha", default="", help="commit du run iOS dont viennent les captures iPhone")
     args = a.parse_args()
     args.sortie.mkdir(parents=True, exist_ok=True)
+
+    libelles = dict(COLONNES)
+    sous_libelles: dict[str, str | None] = {}
+    if args.ios_sha:
+        libelles["ios"] += f" · {args.ios_sha[:7]}"
+        if args.sha and args.ios_sha != args.sha:
+            sous_libelles["ios"] = "(capture iOS d'un commit précédent)"
 
     pages: list[Image.Image] = []
     for etat, titre, nom_ios in ETATS:
@@ -121,7 +135,7 @@ def main() -> int:
             "android": trouver(args.android, f"android-{etat}.png"),
             "site": trouver(args.site, f"site-{etat}.png"),
         }
-        images = [(libelle, capture(sources[cle]), sources[cle]) for cle, libelle in COLONNES]
+        images = [(libelles[cle], sous_libelles.get(cle), capture(sources[cle]), sources[cle]) for cle, _ in COLONNES]
         page = planche(titre, images)
         chemin = args.sortie / f"parite-{etat}.png"
         page.save(chemin, optimize=True)

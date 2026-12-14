@@ -2,10 +2,12 @@
 # Récupère les captures d'un commit pour les images de parité (job « parite » de .github/workflows/parite.yml) :
 # - attend (au plus ATTENTE_MAX s) que les runs Android et site du même commit soient terminés ;
 # - télécharge leurs artefacts android-captures et web-captures ;
-# - télécharge l'artefact iOS demo-barre-onglets-ios26 (non vide : > 200 ko) du run de demo.yml de ce commit s'il en a un, sinon du plus
-#   récent run terminé de demo.yml (toute branche, toute conclusion) qui l'a encore.
+# - télécharge l'artefact iOS demo-barre-onglets-ios26 (non vide : > 200 ko) du run IOS_RUN_PREFERE s'il est donné
+#   (parité déclenchée par la fin du run iOS), sinon d'un run terminé de demo.yml de ce commit, sinon du plus récent run
+#   terminé de demo.yml (toute branche, toute conclusion) qui l'a encore. On n'attend jamais le run iOS (10-15 min).
+# - écrit IOS_RUN et IOS_SHA (commit du run iOS retenu) dans $GITHUB_ENV, pour le libellé de la colonne iPhone.
 # Rien ne fait échouer le script : une capture manquante devient « capture absente » dans l'image.
-# Variables : GH_TOKEN, REPO (owner/nom), SHA, DOSSIER (défaut entree), ATTENTE_MAX (défaut 720).
+# Variables : GH_TOKEN, REPO (owner/nom), SHA, DOSSIER (défaut entree), ATTENTE_MAX (défaut 720), IOS_RUN_PREFERE.
 set -uo pipefail
 : "${REPO:?}" "${SHA:?}"
 DOSSIER=${DOSSIER:-entree}
@@ -44,8 +46,10 @@ telecharger() { # run, artefact, dossier
 telecharger "${RUN[android-demo.yml]:-}" android-captures "$DOSSIER/android" || echo "::warning::android-captures indisponible"
 telecharger "${RUN[web-demo.yml]:-}" web-captures "$DOSSIER/site" || echo "::warning::web-captures indisponible"
 
-# iOS : le run de ce commit d'abord, sinon le plus récent terminé qui a encore l'artefact.
+# iOS : le run qui a déclenché la parité, puis un run terminé de ce commit, sinon le plus récent terminé qui a encore
+# l'artefact.
 ios_runs=$( {
+  [ -n "${IOS_RUN_PREFERE:-}" ] && echo "$IOS_RUN_PREFERE"
   gh api "repos/$REPO/actions/workflows/demo.yml/runs?head_sha=$SHA&status=completed&per_page=5" --jq '.workflow_runs[].id'
   gh api "repos/$REPO/actions/workflows/demo.yml/runs?status=completed&per_page=30" --jq '.workflow_runs[].id'
 } 2>/dev/null | awk '!vu[$0]++')
@@ -56,7 +60,9 @@ for id in $ios_runs; do
 done
 if [ -n "$IOS" ]; then
   telecharger "$IOS" demo-barre-onglets-ios26 "$DOSSIER/ios" || echo "::warning::artefact iOS illisible"
-  echo "IOS_RUN=$IOS" >> "${GITHUB_ENV:-/dev/null}"
+  IOS_SHA=$(gh api "repos/$REPO/actions/runs/$IOS" --jq .head_sha 2>/dev/null || true)
+  echo "iOS : run $IOS, commit ${IOS_SHA:-inconnu}$([ "${IOS_SHA:-}" = "$SHA" ] || echo ' (commit précédent)')"
+  { echo "IOS_RUN=$IOS"; echo "IOS_SHA=$IOS_SHA"; } >> "${GITHUB_ENV:-/dev/null}"
 else
   echo "::warning::aucun artefact iOS demo-barre-onglets-ios26 disponible"
 fi

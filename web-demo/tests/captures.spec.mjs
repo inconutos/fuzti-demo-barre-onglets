@@ -1,6 +1,8 @@
 // Les quatre états, comme le test XCUITest iOS (00-accueil, 12-clavier-ouvert, 13a-feuille-configurer,
 // 13e-message-en-file), menés par de vraies interactions : site-repos.png, site-clavier.png, site-configurer.png,
-// site-stop-file.png dans captures/.
+// site-stop-file.png dans captures/. Même suite d'interactions que le test iOS : « Bonjour Fuzti » tapé, puce → feuille
+// Configurer (capture), puis Réflexion « Approfondi » et Terminé avant la réponse (la puce montre « Auto Approfondi »),
+// envoi de « Bonjour Fuzti », puis « Et pour demain ? » mis en file pendant la réponse (capture).
 import {test, expect} from '@playwright/test';
 
 const DOSSIER = process.env.FZ_CAPTURES || 'captures';
@@ -55,16 +57,36 @@ test('configurer', async ({page}) => {
   await capturer(page, 'configurer');
 });
 
+// Comme iOS (13b, 13c) : la ligne Réflexion ouvre son menu, « Approfondi » est choisi, puis Terminé ferme la feuille.
+async function reflexionApprofondi(page) {
+  await page.getByTestId('model-pill').tap();
+  await expect(page.getByTestId('model-menu')).toBeVisible();
+  await page.getByTestId('reglage-reflexion').tap();
+  await page.getByRole('menuitemradio', {name: 'Approfondi'}).tap();
+  await expect(page.getByTestId('reglage-reflexion')).toContainText('Approfondi');
+  await expect(page.getByTestId('clavier-simule')).toBeHidden();
+  await page.getByTestId('reglages-termine').tap();
+  await expect(page.getByTestId('model-menu')).toBeHidden();
+  await expect(page.getByTestId('model-pill')).toHaveAttribute('aria-label', /Approfondi/);
+}
+
 test('stop-file', async ({page}) => {
   await ouvrir(page);
   await clavierEtTexte(page);
+  await reflexionApprofondi(page);
+  const champ = page.getByLabel('Parle à Fuzti', {exact: true});
+  // iOS : `if !clavier.exists { champ.tap() }` (ici le champ reprend normalement le focus à Terminé).
+  if (!(await champ.evaluate((e) => e === document.activeElement))) await champ.tap();
+  await expect(champ).toHaveValue('Bonjour Fuzti');
   await page.getByTestId('send').tap();
   await expect(page.getByTestId('bouton-stop')).toBeVisible();
-  const champ = page.getByLabel('Parle à Fuzti', {exact: true});
   await expect(champ).toBeFocused();
   await champ.pressSequentially('Et pour demain ?');
   await page.getByTestId('send').tap();
   await expect(page.getByTestId('file-message')).toHaveCount(1);
+  await expect(page.getByTestId('file-message')).toContainText('Et pour demain ?');
+  await expect(page.getByTestId('carte-reponse')).toContainText('Bonjour Fuzti');
+  await expect(page.getByTestId('model-pill')).toContainText('Approfondi');
   await expect(page.getByTestId('bouton-stop')).toBeVisible();
   await capturer(page, 'stop-file');
 });

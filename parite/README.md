@@ -14,11 +14,15 @@ Une capture absente devient « capture absente ».
 | stop-file | 13e-message-en-file.png | android-stop-file.png | site-stop-file.png |
 
 `telecharger.sh` récupère les artefacts d'un commit avec `gh` (attend la fin des runs Android et site du même commit ;
-artefact iOS du même commit, sinon du plus récent run terminé de `demo.yml` qui l'a encore).
+artefact iOS du même commit, sinon du plus récent run terminé de `demo.yml` qui l'a encore — sans jamais attendre
+iOS). La colonne iPhone porte le sha court du run iOS utilisé et, s'il n'est pas celui du commit, « (capture iOS d'un
+commit précédent) ». Quand le run iOS du commit se termine (`workflow_run`, fichier sur `main`), la parité est refaite
+avec ses captures ; ce run-là a son propre groupe de concurrence, aucun run Android/site ne l'annule.
 
 ```sh
 REPO=inconutos/fuzti-demo-barre-onglets SHA=<commit> bash parite/telecharger.sh
-python3 parite/parite.py --ios entree/ios --android entree/android --site entree/site --sortie parite-sortie
+python3 parite/parite.py --ios entree/ios --android entree/android --site entree/site --sortie parite-sortie \
+  --sha <commit> --ios-sha <commit du run iOS (IOS_SHA affiché par telecharger.sh)>
 ```
 
 CI : `.github/workflows/parite.yml` (artefact `parite`).

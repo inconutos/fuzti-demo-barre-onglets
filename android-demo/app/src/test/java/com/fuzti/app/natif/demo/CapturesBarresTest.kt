@@ -2,10 +2,18 @@ package com.fuzti.app.natif.demo
 
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -28,6 +36,9 @@ import org.robolectric.annotation.GraphicsMode
  * Les quatre états des barres, comme le test XCUITest iOS (00-accueil, 12-clavier-ouvert, 13a-feuille-configurer,
  * 13e-message-en-file), menés par les vrais composables et de vraies interactions (clic, saisie) :
  * android-repos.png, android-clavier.png, android-configurer.png, android-stop-file.png.
+ * Même suite d'interactions que le test iOS : « Bonjour Fuzti » tapé, puce → feuille Configurer (capture), puis
+ * Réflexion « Approfondi » et Terminé avant la réponse (la puce montre « Auto Approfondi »), envoi de « Bonjour Fuzti »,
+ * puis « Et pour demain ? » mis en file pendant la réponse (capture).
  * Écran 402 × 874 dp à 3× (1206 × 2622 px, comme l'iPhone 17 Pro), mode sombre.
  */
 @RunWith(AndroidJUnit4::class)
@@ -106,13 +117,39 @@ class CapturesBarresTest {
         compose.mainClock.advanceTimeBy(1_000)
         compose.onNodeWithTag("feuille-configurer").assertExists()
         compose.onNodeWithTag("reglages-termine").assertExists()
+        for (id in listOf("reglage-modele", "reglage-reflexion", "reglage-vitesse", "reglages-reinitialiser")) {
+            compose.onNodeWithTag(id).assertExists()
+        }
         capturer("configurer")
+    }
+
+    /** Comme iOS (13b, 13c) : la ligne Réflexion ouvre son menu, « Approfondi » est choisi, puis Terminé. */
+    private fun reflexionApprofondi() {
+        compose.onNodeWithTag("puce-modele").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("feuille-configurer").assertExists()
+        compose.onNodeWithTag("reglage-reflexion").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithText("Approfondi").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("reglage-reflexion").assert(hasText("Approfondi", substring = true))
+        compose.onNodeWithTag("reglages-termine").performClick()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.onAllNodesWithTag("feuille-configurer").assertCountEquals(0)
+        compose.onNodeWithTag("puce-modele").assert(hasContentDescription("Approfondi", substring = true))
     }
 
     @Test
     fun stopFile() {
         demarrer()
         ouvrirClavierEtTaper()
+        reflexionApprofondi()
+        // iOS : `if !clavier.exists { champ.tap() }` (ici le champ reprend normalement le focus après Terminé).
+        val champ = compose.onNodeWithTag("champ-prompt")
+        if (runCatching { champ.assertIsFocused() }.isFailure) champ.performClick()
+        compose.waitForIdle()
+        champ.assert(hasText("Bonjour Fuzti"))
         compose.onNodeWithTag("bouton-envoyer").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("bouton-stop").assertExists()
@@ -121,6 +158,8 @@ class CapturesBarresTest {
         compose.onNodeWithTag("bouton-envoyer").performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("file-message").assertExists()
+        compose.onNodeWithContentDescription("En attente : Et pour demain ?").assertExists()
+        compose.onNode(hasText("Bonjour Fuzti") and hasAnyAncestor(hasTestTag("carte-reponse"))).assertExists()
         compose.onNodeWithTag("bouton-stop").assertExists()
         capturer("stop-file")
     }
