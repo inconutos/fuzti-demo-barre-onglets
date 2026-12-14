@@ -6,19 +6,50 @@ import UIKit
 struct MessagesDemo: View {
     var body: some View {
         EcranFond(titre: "Messages", image: "fond-messages")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        DemoVerre()
-                    } label: {
-                        Label("Composants en verre", systemImage: "sparkles")
-                    }
-                    .accessibilityIdentifier("ouvrir-demo-verre")
-                }
-            }
+            .modifier(EntreeDemoVerre())
             // Barre du haut transparente sur la racine : seul le bouton (verre système) est visible.
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// L'entrée « Composants en verre » dans la barre du haut (run 13) : le dessin reste un rond de verre de 36 pt, mais la
+/// cible tactile et le cadre d'accessibilité font 44 × 44 pt (règle des 44 pt ; au run 12, le cadre mesuré était de
+/// 36 × 36). Sur iOS 26, le fond partagé de la barre est masqué (`sharedBackgroundVisibility(.hidden)`) : sinon le
+/// système dessinerait sa propre plaque de verre autour du cadre de 44 pt et le rond grossirait.
+private struct EntreeDemoVerre: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre() }
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else {
+            content.toolbar {
+                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre() }
+            }
+        }
+    }
+}
+
+private struct LienDemoVerre: View {
+    var body: some View {
+        NavigationLink {
+            DemoVerre()
+        } label: {
+            Image(systemName: "sparkles")
+                .font(.system(size: 17, weight: .medium))
+                .foregroundStyle(.primary)
+                // Le dessin : 36 pt, centré.
+                .frame(width: 36, height: 36)
+                .verre(Circle())
+                // La cible : 44 × 44 pt, toute la surface touchable.
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Composants en verre")
+        .accessibilityIdentifier("ouvrir-demo-verre")
     }
 }
 

@@ -108,8 +108,8 @@ final class DemoBarreOngletsUITests: XCTestCase {
 
         // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
         puce.tap()
-        // Capture pendant la transition : la feuille monte déjà pendant que le clavier descend (ni Terrasse révélée,
-        // ni barre suspendue à mi-hauteur).
+        // Capture pendant la transition : la feuille monte, clavier encore ouvert, et le clavier ne se referme qu'une
+        // fois la feuille en place (ni Terrasse ni barre d'onglets révélées, ni barre suspendue à mi-hauteur).
         capturer(app, "13-transition-feuille")
         // Par identifiant, ou à défaut par libellé (« Terminé »).
         let termine = bouton(app, id: "reglages-termine", libelle: "Terminé")
@@ -163,7 +163,9 @@ final class DemoBarreOngletsUITests: XCTestCase {
         XCTAssertFalse(stop.exists, "Stop reste affiché alors que du texte est saisi")
         envoyer.tap()
         // Identifiants portés par les boutons de la carte (texte et croix) : toujours exposés, réponse en cours ou non.
-        let enFile = app.buttons["file-message"]
+        // Recherchés par identifiant quel que soit le type d'élément (bouton, ou autre si le système le présente
+        // autrement) : l'assertion porte sur la présence de la ligne et de sa croix, puis sur leur disparition.
+        let enFile = parIdentifiant(app, "file-message")
         XCTAssertTrue(enFile.waitForExistence(timeout: 5), "Le message n'est pas mis en file d'attente")
         XCTAssertTrue(stop.waitForExistence(timeout: 3), "La réponse a été coupée par l'envoi")
         pause(2)
@@ -173,10 +175,12 @@ final class DemoBarreOngletsUITests: XCTestCase {
         XCTAssertFalse(stop.exists, "Stop n'a pas arrêté la réponse")
         XCTAssertTrue(enFile.waitForExistence(timeout: 3), "La file d'attente a disparu après Stop")
         capturer(app, "13f-apres-stop-file-gardee")
-        let annuler = app.buttons["file-annuler"]
+        let annuler = parIdentifiant(app, "file-annuler")
         XCTAssertTrue(annuler.waitForExistence(timeout: 3), "La croix de la file d'attente est introuvable")
         if annuler.exists { annuler.tap() }
-        pause(1.2)
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: enFile)],
+                             timeout: 3)
+        pause(0.5)
         XCTAssertFalse(enFile.exists, "La croix n'a pas retiré le message de la file")
         XCTAssertFalse(annuler.exists, "La carte de file reste affichée après la croix")
         capturer(app, "13g-file-annulee")
@@ -254,6 +258,12 @@ final class DemoBarreOngletsUITests: XCTestCase {
         }
         pause(1.5)
         capturer(app, "23-fin")
+    }
+
+    /// Un élément par son identifiant d'accessibilité, quel que soit son type.
+    @MainActor
+    private func parIdentifiant(_ app: XCUIApplication, _ id: String) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
     /// Un bouton par son identifiant d'accessibilité, ou à défaut par le début de son libellé.

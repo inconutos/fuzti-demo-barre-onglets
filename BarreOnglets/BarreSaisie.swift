@@ -148,10 +148,8 @@ struct BarreSaisieFuzti: View {
         .modifier(VerreBarreOnglets(rayon: Self.hauteurRepos / 2))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("capsule-prompt")
-        // Feuille ouverte : la barre s'efface aussitôt (la feuille la recouvre) ; elle ne reste jamais suspendue à
-        // mi-hauteur pendant que le clavier descend. Elle revient avec le clavier à la fermeture de la feuille.
-        .opacity(configurer ? 0 : 1)
-        .animation(.easeOut(duration: 0.12), value: configurer)
+        // Run 13 : la barre ne s'efface plus. Elle reste à la position du clavier tant que la feuille monte, et la
+        // feuille la recouvre ; elle ne redescend qu'une fois cachée sous la feuille (voir ouvrirConfigurer).
     }
 
     // MARK: Le champ
@@ -225,15 +223,20 @@ struct BarreSaisieFuzti: View {
         .accessibilityIdentifier("puce-modele")
     }
 
-    /// Une seule transition (run 11) : le clavier est rendu (resignFirstResponder) et la feuille présentée par UIKit dans
-    /// le même tour de boucle ; elle monte pendant que le clavier descend, sans laisser voir la Terrasse entre les deux.
-    /// La barre garde ses deux rangées (`configurer` maintient `deploye`) et s'efface sous la feuille.
+    /// Une seule transition (run 13) : la feuille est présentée D'ABORD, clavier encore ouvert ; elle monte et vient se
+    /// poser sur le clavier. Le clavier n'est rendu (resignFirstResponder) qu'une fois la feuille en place : il se
+    /// referme sous elle. Au run 12, le clavier était rendu avant : UIKit attendait la fin de sa descente pour présenter
+    /// la feuille, et l'on voyait environ 0,5 s la Terrasse, la barre d'onglets et la barre de saisie à mi-écran. Ici,
+    /// le bas de l'écran est couvert en continu, par le clavier puis par la feuille. La barre garde ses deux rangées
+    /// (`configurer` maintient `deploye`) et reste à la position du clavier tant que la feuille ne l'a pas recouverte.
     private func ouvrirConfigurer() {
         configurer = true
-        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        focus.wrappedValue = false
         PresentateurFeuille.presenter { fermer in
             FeuilleConfigurer(fermer: fermer)
+        } presentee: {
+            // La feuille couvre déjà le bas de l'écran : le clavier se referme en dessous, sans rien révéler.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            focus.wrappedValue = false
         } fermee: {
             withAnimation(.smooth(duration: 0.25)) { configurer = false }
             focus.wrappedValue = true
@@ -302,47 +305,77 @@ struct FileAttenteFuzti: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             ForEach(file) { m in
-                HStack(spacing: 8) {
-                    Button { if !reponseEnCours { envoyerMaintenant(m.id) } } label: {
-                        HStack(spacing: 8) {
-                            Image(systemName: reponseEnCours ? "clock" : "arrow.up.circle")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text(m.texte)
-                                .font(.footnote)
-                                .foregroundStyle(.primary)
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    // Identifiant sur le bouton lui-même (toujours exposé à l'accessibilité, réponse en cours ou après
-                    // Stop) : XCUITest retrouve la ligne et sa croix dans tous les états.
-                    .accessibilityIdentifier("file-message")
-                    .accessibilityLabel("En attente : " + m.texte)
-                    .accessibilityHint(reponseEnCours ? "Partira à la fin de la réponse" : "Toucher pour l’envoyer maintenant")
-                    Button { annuler(m.id) } label: {
-                        Image(systemName: "xmark")
-                            .font(.footnote.weight(.semibold))
-                            .foregroundStyle(.secondary)
-                            .frame(width: 32, height: 32)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Retirer de la file d’attente")
-                    .accessibilityIdentifier("file-annuler")
-                }
-                .padding(.leading, 12)
-                .padding(.trailing, 2)
-                .frame(minHeight: 34)
-                .modifier(VerreBarreOnglets(rayon: 17))
-                .accessibilityElement(children: .contain)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                ligne(m)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
         .animation(.smooth(duration: 0.25), value: file)
+        // Conteneur explicite : ses lignes et leurs boutons restent des éléments d'accessibilité distincts, jamais
+        // fusionnés ni masqués, que la réponse soit en cours ou arrêtée (Stop).
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("file-attente")
+    }
+
+    /// Une ligne : le bouton du texte (file-message) et la croix (file-annuler), deux boutons frères. Le verre est dessiné
+    /// en FOND de la ligne, pas autour d'elle (run 13) : au run 12, la ligne était enveloppée dans un `glassEffect`
+    /// interactif et, après Stop (le contenu de la ligne change), XCUITest ne trouvait plus ses boutons alors qu'ils
+    /// étaient affichés. Les boutons restent ainsi des vues SwiftUI ordinaires, hors de l'hôte du verre.
+    private func ligne(_ m: MessageEnFile) -> some View {
+        HStack(spacing: 8) {
+            Button { if !reponseEnCours { envoyerMaintenant(m.id) } } label: {
+                HStack(spacing: 8) {
+                    Image(systemName: reponseEnCours ? "clock" : "arrow.up.circle")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                    Text(m.texte)
+                        .font(.footnote)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(minHeight: 34)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("En attente : " + m.texte)
+            .accessibilityHint(reponseEnCours ? "Partira à la fin de la réponse" : "Toucher pour l’envoyer maintenant")
+            .accessibilityIdentifier("file-message")
+            Button { annuler(m.id) } label: {
+                Image(systemName: "xmark")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 34, height: 34)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Retirer de la file d’attente")
+            .accessibilityIdentifier("file-annuler")
+        }
+        .padding(.leading, 12)
+        .padding(.trailing, 2)
+        .frame(minHeight: 34)
+        .background { FondVerreFile() }
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// Le fond de verre d'une ligne de la file : le même Liquid Glass natif que la barre, posé sous la ligne (non interactif,
+/// il ne capte ni les touchers ni l'accessibilité) ; matériau des barres avant iOS 26.
+private struct FondVerreFile: View {
+    var body: some View {
+        let forme = RoundedRectangle(cornerRadius: 17, style: .continuous)
+        if #available(iOS 26.0, *) {
+            Color.clear
+                .glassEffect(.regular, in: forme)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        } else {
+            forme.fill(.bar)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
     }
 }
 
@@ -461,14 +494,15 @@ private struct BoutonTermine: ViewModifier {
 
 // MARK: - Présentation UIKit de la feuille
 
-/// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant. Présentée
-/// dans le même tour de boucle que resignFirstResponder, elle monte pendant que le clavier descend.
+/// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant. Elle est
+/// présentée avant que le clavier ne soit rendu : `presentee` est appelée une fois la feuille en place.
 @MainActor
 enum PresentateurFeuille {
-    static func presenter<V: View>(_ contenu: (@escaping () -> Void) -> V, fermee: @escaping () -> Void) {
+    static func presenter<V: View>(_ contenu: (@escaping () -> Void) -> V, presentee: @escaping () -> Void = {},
+                                   fermee: @escaping () -> Void) {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let fenetre = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first,
-              var haut = fenetre.rootViewController else { fermee(); return }
+              var haut = fenetre.rootViewController else { presentee(); fermee(); return }
         while let suivant = haut.presentedViewController { haut = suivant }
         let boite = BoiteFermeture()
         let hote = HoteFeuille(rootView: contenu({ boite.fermer() }))
@@ -481,7 +515,8 @@ enum PresentateurFeuille {
             feuille.prefersGrabberVisible = true
             feuille.preferredCornerRadius = nil
         }
-        haut.present(hote, animated: true)
+        // Présentée clavier encore ouvert : le clavier n'est rendu qu'une fois la feuille en place (`presentee`).
+        haut.present(hote, animated: true, completion: presentee)
     }
 }
 
