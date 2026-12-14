@@ -250,15 +250,17 @@ final class DemoBarreOngletsUITests: XCTestCase {
         capturer(app, "23-fin")
     }
 
-    /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
-    /// `textFields` (un TextField SwiftUI, même `axis: .vertical`, est un champ de texte pour XCUITest).
-    @MainActor
     /// Un bouton par son identifiant d'accessibilité, ou à défaut par le début de son libellé.
+    @MainActor
     private func bouton(_ app: XCUIApplication, id: String, libelle: String) -> XCUIElement {
         let p = NSPredicate(format: "identifier == %@ OR label == %@ OR label BEGINSWITH %@", id, libelle, libelle + ",")
         return app.buttons.matching(p).firstMatch
     }
 
+    /// Le champ « Parle à Fuzti » : d'abord par identifiant, sinon par libellé ou texte d'invite. Seulement des
+    /// `textFields` (un TextField SwiftUI, même `axis: .vertical`, est un champ de texte pour XCUITest).
+    /// Isolée sur l'acteur principal, comme `pause` et les requêtes XCUI qu'elle appelle (Swift 6, Xcode 26).
+    @MainActor
     private func champPrompt(_ app: XCUIApplication) -> XCUIElement? {
         let parIdentifiant = app.textFields["champ-prompt"]
         let parTexte = app.textFields.matching(NSPredicate(
