@@ -1,0 +1,97 @@
+name: Démo barre d'onglets iOS 26 (TabView Liquid Glass)
+
+# Build Debug simulateur NON signé, test XCUITest de démo filmé (recordVideo h264), captures, artefact.
+# Aucun secret, aucune signature, aucun envoi.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  demo:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      SORTIE: ${{ github.workspace }}/sortie
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Xcode 26.x
+        run: |
+          set -euo pipefail
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version
+          xcodebuild -version | head -1 | grep -qE '^Xcode 26\.' || { echo "::error::Xcode 26.x requis"; exit 1; }
+
+      - name: Projet (XcodeGen)
+        run: |
+          set -euo pipefail
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen generate --spec project.yml
+          ! grep -R -n "UIDesignRequiresCompatibility" BarreOnglets project.yml || { echo "::error::UIDesignRequiresCompatibility interdit"; exit 1; }
+
+      - name: Simulateur iPhone 17 Pro (iOS 26.x)
+        run: |
+          set -euo pipefail
+          RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS" and x["version"].startswith("26.")];print(r[-1]["identifier"] if r else "")')
+          test -n "$RT" || { echo "::error::Aucun runtime iOS 26.x"; xcrun simctl list runtimes; exit 1; }
+          UDID=$(xcrun simctl create demo-barre com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RT")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl ui "$UDID" appearance dark || true
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          mkdir -p "$SORTIE/captures"
+
+      - name: Build non signé
+        run: |
+          set -euo pipefail
+          xcodebuild build-for-testing -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > "$SORTIE/build.log" 2>&1 || { grep -E ' error:' "$SORTIE/build.log" | head -60; tail -40 "$SORTIE/build.log"; exit 1; }
+          echo "Build OK."
+
+      - name: Test filmé (recordVideo h264)
+        run: |
+          set -euo pipefail
+          xcrun simctl io booted recordVideo --codec h264 --force "$SORTIE/demo.mp4" > "$SORTIE/record.log" 2>&1 &
+          REC=$!
+          sleep 3
+          set +e
+          TEST_RUNNER_FZ_CAPTURES="$SORTIE/captures" \
+          xcodebuild test-without-building -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Debug \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" -resultBundlePath "$SORTIE/demo.xcresult" \
+            > "$SORTIE/test.log" 2>&1
+          CODE=$?
+          set -e
+          sleep 2
+          kill -INT "$REC" 2>/dev/null || true
+          wait "$REC" 2>/dev/null || true
+          grep -E "Test Case .* (passed|failed)|error:|Executed [0-9]+ test|\*\* TEST" "$SORTIE/test.log" | tail -40 || true
+          xcrun simctl io booted screenshot "$SORTIE/captures/99-ecran-final.png" >/dev/null 2>&1 || true
+          xcrun xcresulttool export attachments --path "$SORTIE/demo.xcresult" --output-path "$SORTIE/captures/xcresult" >/dev/null 2>&1 || true
+          ls -la "$SORTIE" "$SORTIE/captures"
+          test -s "$SORTIE/demo.mp4" || { echo "::error::Vidéo absente"; cat "$SORTIE/record.log"; exit 1; }
+          if [ $CODE -ne 0 ]; then echo "::error::Test en échec (code $CODE)"; tail -60 "$SORTIE/test.log"; exit $CODE; fi
+
+      - name: Artefact (vidéo + captures)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: demo-barre-onglets-ios26
+          path: |
+            sortie/demo.mp4
+            sortie/captures/**
+            sortie/*.log
+          if-no-files-found: warn
+          retention-days: 14
