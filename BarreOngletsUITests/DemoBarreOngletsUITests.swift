@@ -9,12 +9,23 @@ import XCTest
 final class DemoBarreOngletsUITests: XCTestCase {
 
     private let titres = ["Accueil", "Bureau", "Messages", "Wallet", "Profil"]
+    /// Cible tactile minimale de 44 pt, à l'arrondi flottant près (43,99999999999999 pt mesuré pour un cadre de 44 pt).
+    private let cibleMin: CGFloat = 44 - 0.001
 
     @MainActor
     func testDemoBarreOnglets() {
         // Démo : un écart est signalé, mais la vidéo va jusqu'au bout.
         continueAfterFailure = true
         let app = XCUIApplication()
+        // Introduction du clavier « Glisser pour écrire » (« Speed up your typing… », bouton Continue) : refermée si
+        // elle surgit par-dessus l'app. Le workflow la désactive déjà ; ceci est un filet de sécurité.
+        addUIInterruptionMonitor(withDescription: "Introduction du clavier") { alerte in
+            for libelle in ["Continue", "Continuer"] where alerte.buttons[libelle].exists {
+                alerte.buttons[libelle].tap()
+                return true
+            }
+            return false
+        }
         app.launch()
 
         let barre = app.tabBars.firstMatch
@@ -80,6 +91,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
         XCTAssertTrue(clavier.waitForExistence(timeout: 10), "Le clavier ne s'est pas ouvert")
         pause(1)
         champ.typeText("Bonjour Fuzti")
+        fermerIntroClavier(app)
         // Clavier gardé ouvert 3 s : la puce Auto reste visible au-dessus du clavier.
         pause(3)
         capturer(app, "12-clavier-ouvert")
@@ -107,13 +119,18 @@ final class DemoBarreOngletsUITests: XCTestCase {
         }
 
         // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
+        let avantTap = Date()
         puce.tap()
-        // Capture pendant la transition : la feuille monte, clavier encore ouvert, et le clavier ne se referme qu'une
-        // fois la feuille en place (ni Terrasse ni barre d'onglets révélées, ni barre suspendue à mi-hauteur).
+        // Capture pendant la transition : la feuille monte pendant que le clavier descend (ni Terrasse ni barre
+        // d'onglets révélées, ni barre suspendue à mi-hauteur).
         capturer(app, "13-transition-feuille")
         // Par identifiant, ou à défaut par libellé (« Terminé »).
         let termine = bouton(app, id: "reglages-termine", libelle: "Terminé")
         XCTAssertTrue(termine.waitForExistence(timeout: 8), "Feuille « Configurer » non ouverte")
+        // Run 13 : le tap avait mis ~48 s à rendre la main (présentation suspendue). La feuille doit venir tout de suite.
+        let delaiFeuille = Date().timeIntervalSince(avantTap)
+        print("DELAI tap puce → feuille=\(delaiFeuille) s")
+        XCTAssertLessThan(delaiFeuille, 6, "La feuille « Configurer » a mis \(delaiFeuille) s à apparaître après le tap")
         pause(1.5)
         capturer(app, "13a-feuille-configurer")
         // Une seule transition : clavier fermé pendant toute la feuille.
@@ -159,9 +176,12 @@ final class DemoBarreOngletsUITests: XCTestCase {
         pause(2.5)
         capturer(app, "13d-reponse-stop")
         champ.typeText("Et pour demain ?")
+        fermerIntroClavier(app)
         XCTAssertTrue(envoyer.waitForExistence(timeout: 3), "Le rond d'envoi ne revient pas pendant la réponse")
         XCTAssertFalse(stop.exists, "Stop reste affiché alors que du texte est saisi")
         envoyer.tap()
+        // L'introduction du clavier apparaissait ici et masquait l'arbre d'accessibilité (file introuvable).
+        fermerIntroClavier(app)
         // Identifiants portés par les boutons de la carte (texte et croix) : toujours exposés, réponse en cours ou non.
         // Recherchés par identifiant quel que soit le type d'élément (bouton, ou autre si le système le présente
         // autrement) : l'assertion porte sur la présence de la ligne et de sa croix, puis sur leur disparition.
@@ -172,6 +192,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
         capturer(app, "13e-message-en-file")
         stop.tap()
         pause(1.2)
+        fermerIntroClavier(app)
         XCTAssertFalse(stop.exists, "Stop n'a pas arrêté la réponse")
         XCTAssertTrue(enFile.waitForExistence(timeout: 3), "La file d'attente a disparu après Stop")
         capturer(app, "13f-apres-stop-file-gardee")
@@ -215,7 +236,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
         }
         capturer(app, "16-messages-entree-verre")
         print("CADRE ouvrir-demo-verre=\(entree.frame)")
-        XCTAssertGreaterThanOrEqual(entree.frame.height, 44, "Cible trop petite : ouvrir-demo-verre")
+        XCTAssertGreaterThanOrEqual(entree.frame.height, cibleMin, "Cible trop petite : ouvrir-demo-verre (\(entree.frame.height) pt)")
         entree.tap()
         pause(2)
         capturer(app, "17-composants-verre")
@@ -223,7 +244,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
             let b = app.buttons[id]
             if b.waitForExistence(timeout: 5) {
                 print("CADRE \(id)=\(b.frame)")
-                XCTAssertGreaterThanOrEqual(b.frame.height, 44, "Cible trop petite : \(id) (\(b.frame.height) pt)")
+                XCTAssertGreaterThanOrEqual(b.frame.height, cibleMin, "Cible trop petite : \(id) (\(b.frame.height) pt)")
             } else {
                 XCTFail("Bouton absent : \(id)")
             }
@@ -258,6 +279,24 @@ final class DemoBarreOngletsUITests: XCTestCase {
         }
         pause(1.5)
         capturer(app, "23-fin")
+    }
+
+    /// Referme l'introduction « Glisser pour écrire » du clavier (bouton « Continue » / « Continuer ») si elle est
+    /// affichée, dans l'app ou au niveau du système. Pas de `app.tap()` de réveil : il fermerait le clavier ou
+    /// toucherait la carte de file ; le moniteur d'interruption se déclenche au geste suivant du test.
+    @MainActor
+    private func fermerIntroClavier(_ app: XCUIApplication) {
+        let p = NSPredicate(format: "label == %@ OR label == %@", "Continue", "Continuer")
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for source in [app, springboard] {
+            let bouton = source.buttons.matching(p).firstMatch
+            if bouton.waitForExistence(timeout: 0.5) {
+                bouton.tap()
+                pause(0.8)
+                return
+            }
+        }
+        // Rien de visible : on laisse le moniteur d'interruption traiter une éventuelle alerte au prochain geste.
     }
 
     /// Un élément par son identifiant d'accessibilité, quel que soit son type.

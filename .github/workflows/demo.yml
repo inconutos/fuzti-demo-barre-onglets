@@ -43,9 +43,12 @@ jobs:
           set -euo pipefail
           XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
-          xcodebuild -version
-          xcodebuild -version | head -1 | grep -qE '^Xcode 26\.' || { echo "::error::Xcode 26.x requis"; exit 1; }
-          echo "version=$(xcodebuild -version | tr '\n' ' ' | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+          # Sortie écrite dans un fichier : pas de tube vers head/grep (Broken pipe aléatoire sous pipefail).
+          xcodebuild -version > /tmp/xv.txt 2>&1 || true
+          cat /tmp/xv.txt
+          V=$(head -1 /tmp/xv.txt || true)
+          case "$V" in "Xcode 26."*) ;; *) echo "::error::Xcode 26.x requis (trouvé : $V)"; exit 1 ;; esac
+          echo "version=$(tr '\n' ' ' < /tmp/xv.txt | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
 
       - name: Cache XcodeGen
         id: cache-xcodegen
@@ -149,7 +152,11 @@ jobs:
           set -euo pipefail
           XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
           if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
-          xcodebuild -version | head -1 | grep -qE '^Xcode 26\.' || { echo "::error::Xcode 26.x requis"; exit 1; }
+          # Sortie écrite dans un fichier : pas de tube vers head/grep (Broken pipe aléatoire sous pipefail).
+          xcodebuild -version > /tmp/xv.txt 2>&1 || true
+          cat /tmp/xv.txt
+          V=$(head -1 /tmp/xv.txt || true)
+          case "$V" in "Xcode 26."*) ;; *) echo "::error::Xcode 26.x requis (trouvé : $V)"; exit 1 ;; esac
           RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS" and x["version"].startswith("26.")];print(r[-1]["identifier"] if r else "")')
           test -n "$RT" || { echo "::error::Aucun runtime iOS 26.x"; xcrun simctl list runtimes; exit 1; }
           UDID=$(xcrun simctl create demo-barre com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RT")
@@ -171,6 +178,15 @@ jobs:
           test -n "$XCTESTRUN"
           echo "XCTESTRUN=$XCTESTRUN" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$UDID" -b
+          # Clavier iOS natif sans aides : pas d'introduction « Glisser pour écrire » (« Speed up your typing… »,
+          # bouton Continue) qui recouvrait l'app, ni correction, prédiction ou majuscules automatiques.
+          for CLE in KeyboardContinuousPathEnabled KeyboardAutocorrection KeyboardPrediction KeyboardCapsLock \
+                     KeyboardAutocapitalization KeyboardCheckSpelling KeyboardShowPredictionBar; do
+            xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences "$CLE" -bool false || true
+          done
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowGestureKeyboardIntroduction -bool true || true
+          xcrun simctl spawn "$UDID" defaults read com.apple.keyboard.preferences || true
           xcrun simctl ui "$UDID" appearance dark || true
           xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
 

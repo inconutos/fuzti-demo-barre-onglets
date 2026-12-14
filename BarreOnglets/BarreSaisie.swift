@@ -223,24 +223,33 @@ struct BarreSaisieFuzti: View {
         .accessibilityIdentifier("puce-modele")
     }
 
-    /// Une seule transition (run 13) : la feuille est présentée D'ABORD, clavier encore ouvert ; elle monte et vient se
-    /// poser sur le clavier. Le clavier n'est rendu (resignFirstResponder) qu'une fois la feuille en place : il se
-    /// referme sous elle. Au run 12, le clavier était rendu avant : UIKit attendait la fin de sa descente pour présenter
-    /// la feuille, et l'on voyait environ 0,5 s la Terrasse, la barre d'onglets et la barre de saisie à mi-écran. Ici,
-    /// le bas de l'écran est couvert en continu, par le clavier puis par la feuille. La barre garde ses deux rangées
-    /// (`configurer` maintient `deploye`) et reste à la position du clavier tant que la feuille ne l'a pas recouverte.
+    /// Une seule transition (run 13 quater). Au run 13, la feuille était présentée clavier ouvert et le clavier n'était
+    /// rendu que dans la complétion de `present`. Or UIKit, en présentant une feuille modale, retire lui-même le clavier
+    /// au champ de la vue qui présente, alors que le `@FocusState` de SwiftUI restait à `true` : SwiftUI cherchait à
+    /// redonner le focus au champ pendant que UIKit le lui retirait, la présentation restait suspendue (~45 s dans la
+    /// vidéo du run 49277283650, Terrasse et barre d'onglets visibles), et la complétion qui devait fermer le clavier
+    /// n'arrivait qu'à la fin de cette attente. Désormais, tout se fait dans le même tour de boucle, au tap : la feuille
+    /// est présentée immédiatement, puis le focus SwiftUI est retiré et le clavier rendu aussitôt, d'accord avec UIKit ;
+    /// le clavier descend pendant que la feuille monte. Rien n'attend une notification ni la fin d'une animation ; un
+    /// seul secours à délai fixe court (0,25 s) rend le clavier si SwiftUI l'avait repris.
     private func ouvrirConfigurer() {
         configurer = true
         PresentateurFeuille.presenter { fermer in
             FeuilleConfigurer(fermer: fermer)
-        } presentee: {
-            // La feuille couvre déjà le bas de l'écran : le clavier se referme en dessous, sans rien révéler.
-            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            focus.wrappedValue = false
         } fermee: {
             withAnimation(.smooth(duration: 0.25)) { configurer = false }
             focus.wrappedValue = true
         }
+        rendreClavier()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            if configurer { rendreClavier() }
+        }
+    }
+
+    /// Retire le focus du champ (SwiftUI) et rend le clavier (UIKit), sans attendre quoi que ce soit.
+    private func rendreClavier() {
+        focus.wrappedValue = false
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     }
 
     private var boutonMicro: some View {
@@ -494,8 +503,8 @@ private struct BoutonTermine: ViewModifier {
 
 // MARK: - Présentation UIKit de la feuille
 
-/// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant. Elle est
-/// présentée avant que le clavier ne soit rendu : `presentee` est appelée une fois la feuille en place.
+/// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant, tout de suite
+/// (appel synchrone de `present`, sans attente). `presentee` est appelée une fois la feuille en place.
 @MainActor
 enum PresentateurFeuille {
     static func presenter<V: View>(_ contenu: (@escaping () -> Void) -> V, presentee: @escaping () -> Void = {},
@@ -515,7 +524,7 @@ enum PresentateurFeuille {
             feuille.prefersGrabberVisible = true
             feuille.preferredCornerRadius = nil
         }
-        // Présentée clavier encore ouvert : le clavier n'est rendu qu'une fois la feuille en place (`presentee`).
+        // Présentée immédiatement, dans le tour de boucle du tap ; l'appelant rend le clavier juste après.
         haut.present(hote, animated: true, completion: presentee)
     }
 }
