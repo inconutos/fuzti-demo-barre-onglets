@@ -51,8 +51,13 @@ final class DemoBarreOngletsUITests: XCTestCase {
             capturer(app, "12-champ-introuvable")
             return
         }
+        // Le bas de la capsule entière (rangée + / Auto comprise), pas celui du champ.
+        let capsule = app.descendants(matching: .any).matching(identifier: "capsule-prompt").firstMatch
+        XCTAssertTrue(capsule.waitForExistence(timeout: 5), "Capsule « capsule-prompt » introuvable")
         if barre.exists {
-            XCTAssertLessThanOrEqual(champ.frame.maxY, barre.frame.minY + 1, "La barre de prompt passe sous la barre d'onglets")
+            let ecart = barre.frame.minY - capsule.frame.maxY
+            XCTAssertGreaterThanOrEqual(ecart, -1, "La barre de prompt passe sous la barre d'onglets")
+            XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt flotte au-dessus de la barre d'onglets (écart \(ecart) pt)")
         }
         champ.tap()
         let clavier = app.keyboards.firstMatch
@@ -64,8 +69,8 @@ final class DemoBarreOngletsUITests: XCTestCase {
         capturer(app, "12-clavier-ouvert")
         let puce = app.buttons["puce-modele"]
         if clavier.exists {
-            let ecart = clavier.frame.minY - champ.frame.maxY
-            XCTAssertGreaterThanOrEqual(ecart, -1, "Le clavier cache le champ de prompt")
+            let ecart = clavier.frame.minY - capsule.frame.maxY
+            XCTAssertGreaterThanOrEqual(ecart, -1, "Le clavier cache la barre de prompt")
             XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt flotte au-dessus du clavier (écart \(ecart) pt)")
             if puce.exists {
                 XCTAssertLessThanOrEqual(puce.frame.maxY, clavier.frame.minY + 1, "Le clavier cache la puce Auto")
@@ -84,7 +89,7 @@ final class DemoBarreOngletsUITests: XCTestCase {
         capturer(app, "14-clavier-ferme")
         XCTAssertTrue(barre.waitForExistence(timeout: 5), "La barre d'onglets n'est pas revenue")
         if barre.exists {
-            let ecart = barre.frame.minY - champ.frame.maxY
+            let ecart = barre.frame.minY - capsule.frame.maxY
             XCTAssertGreaterThanOrEqual(ecart, -1, "La barre de prompt passe sous la barre d'onglets après la fermeture")
             XCTAssertLessThanOrEqual(ecart, 60, "La barre de prompt est restée en l'air après la fermeture (écart \(ecart) pt)")
         }

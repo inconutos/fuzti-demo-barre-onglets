@@ -83,8 +83,10 @@ struct BarrePrompt: View {
                                   lineWidth: focus.wrappedValue ? 1 : 0.75)
             }
         }
-        // Conteneur seulement : aucun identifiant ici, il écraserait celui du champ (« champ-prompt ») et des boutons.
+        // Conteneur : `.contain` garde les identifiants des enfants (champ-prompt, puce-modele…) ; l'identifiant
+        // « capsule-prompt » est celui de la capsule entière (le test mesure son bas, rangée + / Auto comprise).
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("capsule-prompt")
     }
 
     @ViewBuilder private var champ: some View {
