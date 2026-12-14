@@ -1,0 +1,187 @@
+/* 14 déc. — règle du fondateur : toute modification validée sur iOS est reportée à l'identique sur le site.
+   Validé sur iOS (démo filmée, runs 7 et 8) et reporté ici, sur téléphone (≤ 767 px ; la mise en page adaptative du
+   grand écran, web-adaptatif.css, n'est pas touchée) :
+   - la barre d'onglets en capsule de verre flottante (iOS 26) : 5 onglets icône + nom, mêmes marges gauche et droite
+     (--fz-barre-marge), le badge des messages non lus sur Messages (nav-bar.tsx) ;
+   - « Parle à Fuzti » d'une seule ligne au repos (+, le texte, le micro), sans bouton d'appel ; la puce « Auto » seulement
+     quand le clavier est ouvert (champ focalisé), sur une deuxième ligne ; même verre, même capsule et même longueur que
+     la barre d'onglets ; 8 px au-dessus de la barre d'onglets, ou 8 px au-dessus du clavier (home.tsx, visualViewport) ;
+   - le clavier recouvre la barre d'onglets (comme iOS) et ne fait rien sauter : la télé ne bouge pas.
+   Le verre : le décor flouté et saturé (backdrop-filter) sous une teinte graphite (--fz-verre-*, theme-tokens.css).
+   Chargée en dernier (app/personal/layout.tsx) : elle remplace la géométrie et le verre des deux capsules de
+   floating-capsules.css et liquid-nav.css, sans toucher à la télé, à la terrasse ni à Fuzty. */
+/* Les icônes pleines n'apparaissent que sur téléphone (bloc ci-dessous). */
+.dz .fz-navbar-plein{display:none}
+/* Le badge des messages non lus (nav-bar.tsx), comme le badge système d'iOS ; hors du bloc téléphone. */
+.dz .fz-navbar-badge{position:absolute;top:-6px;left:calc(50% + 6px);min-width:18px;height:18px;box-sizing:border-box;padding:0 5px;
+  border-radius:9px;display:grid;place-items:center;background:#FF3B30;color:#fff;font:600 11px/1 var(--font-sans),system-ui,sans-serif;
+  font-variant-numeric:tabular-nums;pointer-events:none}
+.dz .fz-navbar-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+@media (max-width:767.98px){
+  /* Hauteur réservée en bas des pages : la barre d'onglets et sa marge basse. */
+  .dz.dz.dz{--nav-h:var(--fz-barre-h);--dz-bar:calc(var(--fz-barre-h) + var(--fz-barre-bas))}
+  .dz.dz .ec{--ask-gap:var(--fz-prompt-ecart)}
+
+  /* La barre d'onglets : capsule flottante. Le clavier la recouvre (elle ne monte pas avec lui). */
+  .dz.dz.dz.dz nav.fz-navbar{left:var(--fz-barre-marge);right:var(--fz-barre-marge);bottom:var(--fz-barre-bas);
+    height:var(--fz-barre-h);padding:4px 6px;border-radius:calc(var(--fz-barre-h) / 2)}
+  .dz.dz.dz.dz nav.fz-navbar::before{inset:0;border-radius:inherit;background:var(--fz-verre-teinte);box-shadow:var(--fz-verre-bord);
+    -webkit-backdrop-filter:var(--fz-verre-filtre);backdrop-filter:var(--fz-verre-filtre);-webkit-mask:none;mask:none}
+  .dz.dz.dz.dz nav.fz-navbar::after{display:none}
+  /* Pas de goutte de lumière sur iOS : seule la lentille de l'onglet actif reste. Masquée sans display:none, car
+     nav-bar.tsx mesure la lentille à partir de son cadre. */
+  .dz.dz .fz-liquid{visibility:hidden}
+  .dz .fz-navbar-tab{gap:2px;padding-bottom:0;font-size:10.5px}
+  /* Les icônes pleines, comme la barre d'onglets d'iOS (nav-bar.tsx › IconePleine). */
+  .dz .fz-navbar-ic > svg:not(.fz-navbar-plein):has(+ .fz-navbar-plein){display:none}
+  .dz .fz-navbar-ic > .fz-navbar-plein{display:block}
+
+  /* « Parle à Fuzti » : une ligne au repos (+, le champ, le micro), la puce « Auto » dessous pendant la saisie. */
+  .dz.dz .ec .ec-ask{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:none;grid-auto-rows:auto;
+    align-items:center;column-gap:6px;row-gap:10px;box-sizing:border-box;margin:0 var(--fz-barre-marge);height:auto;
+    min-height:var(--fz-prompt-h);padding:6px 8px;border-radius:calc(var(--fz-prompt-h) / 2);
+    background:var(--fz-verre-teinte);box-shadow:var(--fz-verre-bord);
+    -webkit-backdrop-filter:var(--fz-verre-filtre);backdrop-filter:var(--fz-verre-filtre)}
+  .dz.dz .ec .ec-ask:focus-within{box-shadow:var(--fz-verre-bord)}
+  /* Le cristal dessiné (SVG) laisse la place au verre commun aux deux barres. */
+  .dz.dz .ec .ec-ask > .ec-ask-crystal{display:none}
+  .dz.dz .ec .ec-ask > .cp-plus{grid-area:auto;grid-column:1;grid-row:1}
+  .dz.dz .ec .ec-ask > .ec-ask-t{grid-area:auto;grid-column:2;grid-row:1;align-self:center}
+  .dz.dz .ec .ec-ask > .ec-mic,.dz.dz .ec .ec-ask > .ec-mic.send{grid-area:auto;grid-column:3;grid-row:1}
+  .dz.dz .ec .ec-ask > .fb-pill{grid-area:auto;grid-column:1 / -1;grid-row:2;justify-self:start;display:none}
+  /* Pas de bouton d'appel (l'appel passe par Fuzti). */
+  .dz.dz .ec .ec-ask > .cp-live{display:none}
+  /* La puce « Auto » : seulement champ focalisé (clavier ouvert), ou tant que son menu est ouvert. */
+  .dz.dz .ec .ec-ask:has(textarea:focus) > .fb-pill,.dz.dz .ec .ec-ask > .fb-pill[aria-expanded="true"]{display:inline-flex}
+  /* Pastille visible de 26 px dans une zone de toucher de 44 px (4 px au-dessus, 14 px dessous, sans toucher au +). */
+  .dz.dz .ec .ec-ask .fb-pill{position:relative;isolation:isolate;box-sizing:border-box;height:44px;margin:-4px 0 -14px 2px;
+    padding:4px 9px 14px 7px;border:0;border-radius:0;font-size:13px;background:transparent;box-shadow:none}
+  .dz.dz .ec .ec-ask .fb-pill::before{content:"";position:absolute;z-index:-1;inset:4px 0 14px;border-radius:13px;
+    background:rgba(255,255,255,.13);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.18)}
+  .dz.dz .ec .ec-ask .fb-pill::after{inset:0}
+
+  /* Le champ : une ligne de 36 px (17 px de texte), jusqu'à cinq lignes (askGrow). */
+  .dz.dz .ec .ec-ask .ec-ask-t{padding:0 4px;border-left:0;font-size:17px;line-height:22px}
+  .dz.dz .ec .ec-ask .ec-ask-t textarea{min-height:36px;padding:7px 0;font-size:17px;line-height:22px}
+  .dz.dz .ec .ec-ask.ec-ask-live .ec-ask-t{min-height:36px}
+
+  /* + et micro : un rond visible de 36 px dans une zone de toucher de 44 px (le bouton lui-même, qui déborde de 4 px). */
+  .dz.dz .ec .ec-ask .cp-plus,.dz.dz .ec .ec-ask .ec-mic,.dz.dz .ec .ec-ask .ec-mic.send{box-sizing:border-box;width:44px;height:44px;
+    min-width:44px;min-height:44px;margin:-4px;padding:4px;border:0;border-radius:50%;background-clip:content-box;box-shadow:none}
+  .dz.dz .ec .ec-ask .cp-plus{background-color:rgba(255,255,255,.12)}
+  .dz.dz .ec .ec-ask .ec-mic{background:transparent}
+  .dz.dz .ec .ec-ask .ec-mic.send{background:var(--drop-white) content-box;color:var(--drop-deep)}
+  .dz.dz .ec .ec-ask .ec-mic.on{background:#E5484D content-box}
+
+  /* Les menus + et « Auto » s'ouvrent 4 px au-dessus de la barre, clavier fermé ou ouvert. */
+  .dz.dz .ec .fb-pop,.dz.dz .ec[data-keyboard="true"] .fb-pop{left:var(--fz-barre-marge);
+    bottom:max(calc(var(--dz-bar) + var(--fz-prompt-ecart) + var(--fz-prompt-h) + 4px),calc(var(--ec-kb,0px) + var(--fz-prompt-ecart) + var(--fz-prompt-h) + 38px))}
+
+  /* 14 déc. (comme iOS, BarreSaisie.swift) : au repos, une ligne (+, le champ, le micro, et le rond d'envoi s'il reste
+     du texte). Clavier ouvert (champ focalisé) ou feuille « Configurer » ouverte : deux rangées dans la même capsule —
+     le champ en haut ; +, la puce « Auto Équilibré », le micro et le rond d'envoi en bas. */
+  .dz.dz .ec .ec-ask{grid-template-columns:auto minmax(0,1fr) auto auto;border-radius:24px}
+  .dz.dz .ec .ec-ask > .fb-rond{grid-area:auto;grid-column:4;grid-row:1}
+  .dz.dz .ec .ec-ask[data-deploye="oui"],.dz.dz .ec .ec-ask:has(textarea:focus),.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]){
+    grid-template-columns:auto auto minmax(0,1fr) auto auto;row-gap:8px}
+  .dz.dz .ec .ec-ask[data-deploye="oui"] > .ec-ask-t,.dz.dz .ec .ec-ask:has(textarea:focus) > .ec-ask-t,.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]) > .ec-ask-t{grid-column:1 / -1;grid-row:1}
+  .dz.dz .ec .ec-ask[data-deploye="oui"] > .cp-plus,.dz.dz .ec .ec-ask:has(textarea:focus) > .cp-plus,.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]) > .cp-plus{grid-column:1;grid-row:2}
+  .dz.dz .ec .ec-ask[data-deploye="oui"] > .fb-pill,.dz.dz .ec .ec-ask:has(textarea:focus) > .fb-pill,.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]) > .fb-pill{display:inline-flex;grid-column:2;grid-row:2}
+  .dz.dz .ec .ec-ask[data-deploye="oui"] > .ec-mic,.dz.dz .ec .ec-ask:has(textarea:focus) > .ec-mic,.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]) > .ec-mic{grid-column:4;grid-row:2}
+  .dz.dz .ec .ec-ask[data-deploye="oui"] > .fb-rond,.dz.dz .ec .ec-ask:has(textarea:focus) > .fb-rond,.dz.dz .ec .ec-ask:has(.fb-pill[aria-expanded="true"]) > .fb-rond{grid-column:5;grid-row:2}
+  /* La puce comme sur iOS : le texte seul (« Auto » puis la réflexion en gris), sans l'éclair. */
+  .dz.dz .fb-pill .fb-bolt{display:none}
+  .dz.dz .ec .ec-ask .fb-pill{padding-left:11px;padding-right:11px}
+  /* L'invite au contraste système standard (secondaryLabel d'iOS), focalisée ou non. */
+  .dz.dz .ec .ec-ask textarea::placeholder{color:rgba(235,235,245,.6);opacity:1}
+  /* « Mes recherches » ne remonte pas avec le clavier ni avec la deuxième rangée (home.tsx › --ec-chips-fix). */
+  .dz.dz .ec .ec-rise .ec-chips{transform:translateY(var(--ec-chips-fix,0px))}
+
+  /* 14 déc. — le grand chat : la même barre que l'Accueil et qu'iOS (BarreSaisie.swift). Une ligne au repos (+, le
+     champ, le micro, le rond) ; deux rangées clavier ouvert ou feuille « Configurer » ouverte. Même verre graphite,
+     mêmes marges que la barre d'onglets, pas de bouton d'appel. */
+  .dz.dz .lk-in.fz-barre{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;grid-auto-rows:auto;align-items:center;column-gap:6px;row-gap:8px;
+    box-sizing:border-box;height:auto;min-height:var(--fz-prompt-h,48px);margin:0 var(--fz-barre-marge,12px) calc(8px + env(safe-area-inset-bottom, 0px));
+    padding:6px 8px;border-radius:24px;background:var(--fz-verre-teinte);box-shadow:var(--fz-verre-bord);
+    -webkit-backdrop-filter:var(--fz-verre-filtre);backdrop-filter:var(--fz-verre-filtre)}
+  .dz.dz .lk-in.fz-barre > .ec-ask-crystal,.dz.dz .lk-in.fz-barre > .cp-live{display:none}
+  .dz.dz .lk-in.fz-barre > .cp-plus{grid-column:1;grid-row:1;box-sizing:border-box;width:44px;height:44px;margin:-4px;padding:4px;background:rgba(255,255,255,.12) content-box;box-shadow:none}
+  .dz.dz .lk-in.fz-barre > .lk-field{grid-column:2;grid-row:1;margin:0;padding:0 4px;border-left:0}
+  .dz.dz .lk-in.fz-barre input{min-height:36px;font-size:17px;line-height:22px}
+  .dz.dz .lk-in.fz-barre input::placeholder{color:rgba(235,235,245,.6);opacity:1}
+  .dz.dz .lk-in.fz-barre > .lk-mic{grid-column:3;grid-row:1;box-sizing:border-box;width:44px;height:44px;margin:-4px;padding:4px;border-radius:50%;background-clip:content-box}
+  .dz.dz .lk-in.fz-barre > .fb-rond{grid-column:4;grid-row:1}
+  .dz.dz .lk-in.fz-barre > .fb-pill{display:none;grid-row:2;justify-self:start}
+  .dz.dz .lk-in.fz-barre > .fz-completion{grid-column:1 / -1}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"],.dz.dz .lk-in.fz-barre:has(input:focus),.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]){grid-template-columns:auto auto minmax(0,1fr) auto auto}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"] > .lk-field,.dz.dz .lk-in.fz-barre:has(input:focus) > .lk-field,.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]) > .lk-field{grid-column:1 / -1;grid-row:1}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"] > .cp-plus,.dz.dz .lk-in.fz-barre:has(input:focus) > .cp-plus,.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]) > .cp-plus{grid-column:1;grid-row:2}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"] > .fb-pill,.dz.dz .lk-in.fz-barre:has(input:focus) > .fb-pill,.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]) > .fb-pill{display:inline-flex;grid-column:2;grid-row:2}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"] > .lk-mic,.dz.dz .lk-in.fz-barre:has(input:focus) > .lk-mic,.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]) > .lk-mic{grid-column:4;grid-row:2}
+  .dz.dz .lk-in.fz-barre[data-deploye="oui"] > .fb-rond,.dz.dz .lk-in.fz-barre:has(input:focus) > .fb-rond,.dz.dz .lk-in.fz-barre:has(.fb-pill[aria-expanded="true"]) > .fb-rond{grid-column:5;grid-row:2}
+  .dz.dz .lk.gc .fb-file{margin:0 var(--fz-barre-marge,12px) 6px}
+  .dz.dz .lk.gc .lk-in.fz-barre{margin:0 var(--fz-barre-marge,12px) calc(8px + env(safe-area-inset-bottom, 0px))}
+
+  /* Transparence réduite ou contraste renforcé : verre opaque. */
+  @media (prefers-reduced-transparency:reduce),(prefers-contrast:more){
+    .dz.dz.dz.dz nav.fz-navbar::before,.dz.dz .ec .ec-ask,.dz.dz .lk-in.fz-barre{background:var(--fz-verre-opaque);-webkit-backdrop-filter:none;backdrop-filter:none}
+  }
+}
+
+/* 14 déc. — la barre de saisie commune, comme iOS (BarreSaisie.swift) : la puce « Auto Équilibré », la feuille
+   « Configurer », le rond d'envoi (flèche sur l'accent cyan) ou Stop, la file d'attente au-dessus de la barre. Hors du
+   bloc téléphone : ces pièces sont les mêmes partout (Accueil et grand chat). */
+.dz .fb-pill .fb-effort{color:rgba(255,255,255,.6);font-weight:500}
+.dz .fb-pill.on .fb-effort{color:rgba(20,24,43,.6)}
+.dz .fb-rond{flex:none;display:grid;place-items:center;box-sizing:border-box;width:44px;height:44px;min-width:44px;margin:-4px;padding:5px;
+  border:0;border-radius:50%;background:#55E2F8 content-box;color:#0B1A33;cursor:pointer}
+.dz .fb-rond .fb-carre{display:block;width:11px;height:11px;border-radius:2.5px;background:#0B1A33}
+.dz .fb-rond:focus-visible{outline:2px solid #fff;outline-offset:-2px}
+/* La file d'attente : une petite ligne de verre par message (texte tronqué, croix). */
+.dz .fb-file{list-style:none;display:flex;flex-direction:column;gap:4px;margin:0 var(--fz-barre-marge,12px) 6px;padding:0 12px}
+.dz .fb-file-l{display:flex;align-items:center;min-height:34px;padding:0 2px 0 12px;border-radius:17px;background:var(--fz-verre-teinte,rgba(30,32,40,.55));
+  box-shadow:var(--fz-verre-bord,inset 0 0 0 .5px rgba(255,255,255,.2));-webkit-backdrop-filter:var(--fz-verre-filtre,blur(18px));backdrop-filter:var(--fz-verre-filtre,blur(18px))}
+.dz .fb-file-t{flex:1;min-width:0;display:flex;align-items:center;gap:8px;min-height:34px;padding:0;border:0;background:none;color:#fff;
+  font:500 13px/1.2 var(--font-sans),system-ui,sans-serif;text-align:left;cursor:pointer}
+.dz .fb-file-t svg{flex:none;opacity:.6}
+.dz .fb-file-t span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.dz .fb-file-x{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:none;color:rgba(255,255,255,.6);cursor:pointer}
+/* La feuille « Configurer » : feuille compacte en verre graphite, avec sa poignée ; un voile derrière. */
+.fb-voile{position:fixed;inset:0;z-index:1000;background:transparent}
+.dz .fb-sheet,.fb-sheet{position:fixed;z-index:1001;left:8px;right:8px;bottom:8px;max-width:520px;margin:0 auto;box-sizing:border-box;padding:10px 16px 14px;
+  border-radius:34px;color:#fff;font-family:var(--font-sans),system-ui,sans-serif;
+  background:var(--fz-verre-feuille,rgba(34,34,38,.9));box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2),0 10px 40px rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(30px) saturate(40%);backdrop-filter:blur(30px) saturate(40%);
+  animation:fb-monte .3s cubic-bezier(.2,.8,.2,1)}
+@keyframes fb-monte{from{transform:translateY(100%)}to{transform:none}}
+@media (prefers-reduced-motion:reduce){.fb-sheet{animation:none}}
+.dz .fb-anse,.fb-anse{display:block;width:36px;height:5px;margin:0 auto 10px;border-radius:3px;background:rgba(255,255,255,.35)}
+.dz .fb-sheet .fb-sheet-t{margin:0 0 12px;padding:0;text-align:center;font:600 17px/1.2 var(--font-sans),system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#fff}
+.dz .fb-sheet .fb-groupe{list-style:none;margin:0 0 14px;padding:0;border-radius:18px;background:rgba(255,255,255,.08)}
+.dz .fb-sheet .fb-ligne{position:relative;margin:0;padding:0}
+.dz .fb-sheet .fb-ligne + .fb-ligne{border-top:.5px solid rgba(255,255,255,.12)}
+.dz .fb-sheet .fb-ligne-b{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin:0;padding:0 14px;border:0;border-radius:0;background:none;color:#fff;
+  font:400 17px/1.2 var(--font-sans),system-ui,sans-serif;text-align:left;box-shadow:none;cursor:pointer}
+.dz .fb-sheet .fb-ligne-t{flex:1}
+.dz .fb-sheet .fb-ligne-v{color:rgba(235,235,245,.6)}
+.fb-updown{width:7px;height:12px;opacity:.45;background-color:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12'%3E%3Cpath d='M.8 4 3.5 1.2 6.2 4M.8 8l2.7 2.8L6.2 8' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 7 12'%3E%3Cpath d='M.8 4 3.5 1.2 6.2 4M.8 8l2.7 2.8L6.2 8' fill='none' stroke='black' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/contain no-repeat}
+.dz .fb-sheet .fb-reinit{justify-content:flex-start;color:#55E2F8}
+/* Le menu d'une ligne : pop-up en verre, coche sur le choix, au-dessus de la ligne et aligné à droite. */
+.dz .fb-sheet .fb-menu,.fb-menu{position:absolute;z-index:2;right:8px;bottom:calc(100% - 6px);min-width:220px;list-style:none;margin:0;padding:6px;border-radius:20px;
+  background:rgba(46,46,50,.96);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.22),0 12px 36px rgba(0,0,0,.45);
+  -webkit-backdrop-filter:blur(30px) saturate(40%);backdrop-filter:blur(30px) saturate(40%)}
+.dz .fb-sheet .fb-menu button{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;padding:4px 12px 4px 6px;border:0;border-radius:14px;background:none;color:#fff;
+  font:400 16px/1.2 var(--font-sans),system-ui,sans-serif;text-align:left;cursor:pointer}
+.dz .fb-sheet .fb-menu button:active{background:rgba(255,255,255,.12)}
+.dz .fb-sheet .fb-menu .fb-coche{display:grid;place-items:center;width:20px;flex:none}
+.dz .fb-sheet .fb-menu .fb-name{display:flex;flex-direction:column;gap:2px}
+.dz .fb-sheet .fb-menu small{font-size:12.5px;color:rgba(255,255,255,.55)}
+/* « Terminé » : la grande capsule du bas, en verre blanc clair et texte noir (comme l'iPhone), pas l'accent cyan.
+   Sélecteur renforcé : les styles généraux des boutons du site ne la réduisent plus à un contour. */
+.dz.dz .fb-sheet .fb-termine,.fb-sheet .fb-termine{display:block;width:100%;min-height:52px;margin:0;padding:0 20px;border:0;border-radius:26px;
+  background:rgba(255,255,255,.92);color:#000;font:600 17px/1 var(--font-sans),system-ui,sans-serif;
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.7),inset 0 1px 0 #fff,0 4px 14px -6px rgba(0,0,0,.4);cursor:pointer;
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px)}
+.dz.dz .fb-sheet .fb-termine:active{background:rgba(255,255,255,.78)}
