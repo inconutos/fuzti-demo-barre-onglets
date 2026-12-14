@@ -178,6 +178,14 @@ jobs:
           grep -E ' error:|\*\* ARCHIVE' "$SORTIE/archive.log" | head -60 || true
           if [ $CODE -ne 0 ]; then echo "::error::Archive en échec (code $CODE)"; tail -40 "$SORTIE/archive.log"; exit $CODE; fi
           test -d "$ARCHIVE/Products/Applications/BarreOnglets.app"
+          # Diagnostic icône : appel actool (--app-icon) et Info.plist partiel qu'il produit (fusionné dans l'Info.plist).
+          echo "Compilation du catalogue (actool) :"
+          grep -E 'CompileAssetCatalog|--app-icon|--output-partial-info-plist' "$SORTIE/archive.log" \
+            | grep -oE '(CompileAssetCatalog[^/]*|--app-icon [^ ]+|--output-partial-info-plist [^ ]+|--platform [^ ]+|--target-device [^ ]+)' \
+            | sort -u | head -20 || true
+          PARTIEL=$(find "$HOME/Library/Developer/Xcode/DerivedData" -path '*BarreOnglets*' -name 'assetcatalog_generated_info.plist' 2>/dev/null | head -1 || true)
+          if [ -n "$PARTIEL" ]; then echo "Info.plist partiel d'actool :"; plutil -p "$PARTIEL" || true
+          else echo "::warning::Info.plist partiel d'actool (assetcatalog_generated_info.plist) introuvable"; fi
 
       - name: Contrôle de l'Info.plist archivé (corrigé au besoin)
         run: |
@@ -219,28 +227,83 @@ jobs:
       - name: Contrôle de l'icône dans l'app archivée
         run: |
           set -euo pipefail
+          shopt -s nullglob
           APP="$ARCHIVE/Products/Applications/BarreOnglets.app"
           PLIST="$APP/Info.plist"
           PB=/usr/libexec/PlistBuddy
+          SOURCE=.github/testflight-assets/AppIcon-1024.png
           test -f "$APP/Assets.car" || { echo "::error::Assets.car absent de l'app archivée"; exit 1; }
           echo "Assets.car : $(stat -f %z "$APP/Assets.car") octets"
+          # 1) CFBundleIconName (normalement écrit par actool via l'Info.plist partiel).
+          NOM_ICONE=$("$PB" -c 'Print :CFBundleIconName' "$PLIST" 2>/dev/null || true)
+          if [ -z "$NOM_ICONE" ]; then
+            echo "::warning::CFBundleIconName absent de l'Info.plist archivé : ajouté (AppIcon)"
+            "$PB" -c 'Add :CFBundleIconName string AppIcon' "$PLIST"
+          fi
+          # 2) PNG d'icône à la racine de l'app ; générés depuis l'icône 1024 si aucun n'est présent.
+          PNGS=("$APP"/AppIcon*.png)
+          if [ ${#PNGS[@]} -eq 0 ]; then
+            echo "::warning::Aucun PNG AppIcon* dans l'app archivée : AppIcon60x60@2x.png et @3x.png générés depuis $SOURCE"
+            sips -z 120 120 "$SOURCE" --out "$APP/AppIcon60x60@2x.png" >/dev/null
+            sips -z 180 180 "$SOURCE" --out "$APP/AppIcon60x60@3x.png" >/dev/null
+            for f in "$APP/AppIcon60x60@2x.png" "$APP/AppIcon60x60@3x.png"; do
+              test "$(sips -g hasAlpha "$f" | awk '/hasAlpha/ {print $2}')" = no \
+                || { echo "::error::$(basename "$f") généré avec un canal alpha"; exit 1; }
+            done
+            PNGS=("$APP"/AppIcon*.png)
+          fi
+          # Noms pour CFBundleIconFiles : sans extension ni suffixe @2x/@3x/~ipad (convention d'Xcode).
+          noms_icones() { # filtre : iphone | ipad
+            for f in "${PNGS[@]}"; do
+              b=$(basename "$f" .png)
+              case "$b" in *~ipad) [ "$1" = ipad ] || continue ;; *) [ "$1" = iphone ] || continue ;; esac
+              b=${b%~ipad}; b=${b%@[0-9]x}; echo "$b"
+            done | sort -u
+          }
+          construire_icones() { # clé (CFBundleIcons ou CFBundleIcons~ipad), noms...
+            CLE=$1; shift
+            "$PB" -c "Add :$CLE dict" "$PLIST"
+            "$PB" -c "Add :$CLE:CFBundlePrimaryIcon dict" "$PLIST"
+            "$PB" -c "Add :$CLE:CFBundlePrimaryIcon:CFBundleIconName string AppIcon" "$PLIST"
+            "$PB" -c "Add :$CLE:CFBundlePrimaryIcon:CFBundleIconFiles array" "$PLIST"
+            for n in "$@"; do "$PB" -c "Add :$CLE:CFBundlePrimaryIcon:CFBundleIconFiles: string $n" "$PLIST"; done
+          }
+          # 3) CFBundleIcons / CFBundleIcons~ipad construits à partir des PNG présents s'ils manquent.
+          NOMS_IPHONE=$(noms_icones iphone)
+          NOMS_IPAD=$(noms_icones ipad)
+          if [ -z "$NOMS_IPAD" ]; then NOMS_IPAD=$NOMS_IPHONE; fi
+          if ! "$PB" -c 'Print :CFBundleIcons' "$PLIST" >/dev/null 2>&1; then
+            echo "::warning::CFBundleIcons absent de l'Info.plist archivé : construit depuis les PNG présents"
+            # shellcheck disable=SC2086
+            construire_icones CFBundleIcons $NOMS_IPHONE
+          fi
+          if ! "$PB" -c 'Print :CFBundleIcons~ipad' "$PLIST" >/dev/null 2>&1; then
+            echo "::warning::CFBundleIcons~ipad absent de l'Info.plist archivé : construit depuis les PNG présents"
+            # shellcheck disable=SC2086
+            construire_icones 'CFBundleIcons~ipad' $NOMS_IPAD
+          fi
+          # Contrôles finaux.
           NOM_ICONE=$("$PB" -c 'Print :CFBundleIconName' "$PLIST" 2>/dev/null || true)
           echo "CFBundleIconName = $NOM_ICONE"
           test "$NOM_ICONE" = AppIcon || { echo "::error::CFBundleIconName = '$NOM_ICONE' (AppIcon attendu)"; exit 1; }
           echo "CFBundleIcons :"
           "$PB" -c 'Print :CFBundleIcons' "$PLIST" || { echo "::error::CFBundleIcons absent de l'Info.plist"; exit 1; }
+          echo "CFBundleIcons~ipad :"
+          "$PB" -c 'Print :CFBundleIcons~ipad' "$PLIST" || { echo "::error::CFBundleIcons~ipad absent de l'Info.plist"; exit 1; }
           echo "Fichiers d'icône à la racine de l'app :"
           ls -l "$APP" | grep -i 'AppIcon' || { echo "::error::Aucun PNG AppIcon* dans l'app archivée"; exit 1; }
           A120=""
           for f in "$APP"/AppIcon*.png; do
             L=$(sips -g pixelWidth "$f" | awk '/pixelWidth/ {print $2}')
             H=$(sips -g pixelHeight "$f" | awk '/pixelHeight/ {print $2}')
-            echo "  $(basename "$f") : ${L}x${H}"
+            AL=$(sips -g hasAlpha "$f" | awk '/hasAlpha/ {print $2}')
+            echo "  $(basename "$f") : ${L}x${H}, alpha=$AL"
             if [ "$L" = 120 ] && [ "$H" = 120 ]; then A120="$(basename "$f")"; fi
           done
           # 120x120 iPhone (erreur Apple 90022) : normalement AppIcon60x60@2x.png.
           test -n "$A120" || { echo "::error::Aucune icône 120x120 iPhone dans l'app archivée"; exit 1; }
           echo "Icône 120x120 iPhone : $A120"
+          plutil -lint "$PLIST" >/dev/null
           echo "Icônes dans Assets.car :"
           xcrun --sdk iphoneos assetutil --info "$APP/Assets.car" 2>/dev/null \
             | grep -E '"(Name|RenditionName|PixelWidth)"' | grep -iE 'AppIcon|PixelWidth' | paste - - | sort -u | head -20 || true
