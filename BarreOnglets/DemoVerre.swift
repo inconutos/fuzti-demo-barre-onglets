@@ -1,39 +1,33 @@
 import SwiftUI
 import UIKit
 
-/// Onglet Messages de la démo : le fond de la vraie page, et en bas de la liste un bouton de verre système qui ouvre
-/// l'écran « Composants en verre ».
+/// Onglet Messages de la démo : le fond de la vraie page et, dans la barre du haut (à droite), l'entrée de l'écran
+/// « Composants en verre ». Elle ne flotte plus sur la liste et ne cache aucune ligne (run 11).
 struct MessagesDemo: View {
     var body: some View {
-        // L'entrée est posée en bas de la liste, juste au-dessus de la barre d'onglets (zone sûre), alignée à droite :
-        // elle ne cache plus la première conversation.
         EcranFond(titre: "Messages", image: "fond-messages")
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                HStack {
-                    Spacer(minLength: 0)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
                     NavigationLink {
                         DemoVerre()
                     } label: {
                         Label("Composants en verre", systemImage: "sparkles")
-                            .font(.subheadline.weight(.semibold))
                     }
-                    .boutonVerre()
                     .accessibilityIdentifier("ouvrir-demo-verre")
                 }
-                .padding(.horizontal, 16)
-                .padding(.bottom, 10)
             }
+            // Barre du haut transparente sur la racine : seul le bouton (verre système) est visible.
+            .toolbarBackground(.hidden, for: .navigationBar)
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
-/// Le rendu à filmer : des sélecteurs segmentés système et des boutons en verre système, posés sur le même fond
-/// que l'onglet Messages. Aucune imitation : `Picker` `.segmented`, `.buttonStyle(.glass)`, `.glassProminent`
+/// Le rendu à filmer : des sélecteurs segmentés système et des boutons en verre système, sur une page poussée
+/// (NavigationStack) au fond système opaque. Aucune imitation : `Picker` `.segmented`, `.buttonStyle(.glass)`, `.glassProminent`
 /// (accent cyan, seulement l'action principale) et le bouton retour de la barre de navigation système.
 struct DemoVerre: View {
     @State private var page = 0
     @State private var dossier = "tout"
-
-    private static let fond: UIImage? = UIImage(named: "fond-messages")
 
     var body: some View {
         ScrollView {
@@ -90,26 +84,12 @@ struct DemoVerre: View {
             .padding(.top, 16)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .background {
-            Group {
-                if let image = Self.fond {
-                    GeometryReader { g in
-                        Image(uiImage: image)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: g.size.width, height: g.size.height, alignment: .top)
-                            .clipped()
-                    }
-                } else {
-                    LinearGradient(colors: [Color(red: 0.30, green: 0.42, blue: 0.82), Color(red: 0.98, green: 0.84, blue: 0.84)],
-                                   startPoint: .top, endPoint: .bottom)
-                }
-            }
-            .ignoresSafeArea()
-        }
+        // Vraie page poussée sur fond système opaque : rien de l'onglet Messages ne transparaît derrière.
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .navigationTitle("Composants en verre")
         .navigationBarTitleDisplayMode(.inline)
         // La barre de navigation système (bouton retour en verre sur iOS 26), masquée seulement à la racine des onglets.
         .toolbar(.visible, for: .navigationBar)
+        .toolbarBackground(.automatic, for: .navigationBar)
     }
 }

@@ -48,8 +48,9 @@ struct RacineOnglets: View {
             ForEach(Onglet.allCases, id: \.self) { o in
                 Tab(o.titre, systemImage: o.symbole, value: o) {
                     NavigationStack {
+                        // Barre du haut masquée, sauf sur Messages : elle y porte l'entrée « Composants en verre ».
                         ecran(o)
-                            .toolbar(.hidden, for: .navigationBar)
+                            .toolbar(o == .messages ? .visible : .hidden, for: .navigationBar)
                     }
                 }
                 .badge(o == .messages ? nonLus : 0)
@@ -60,7 +61,7 @@ struct RacineOnglets: View {
     @ViewBuilder private func ecran(_ o: Onglet) -> some View {
         switch o {
         case .accueil: AccueilDemo()
-        // Messages : le fond de la page et, par-dessus, l'entrée de l'écran « Composants en verre » (DemoVerre.swift).
+        // Messages : le fond de la page et, dans la barre du haut, l'entrée de l'écran « Composants en verre » (DemoVerre.swift).
         case .messages: MessagesDemo()
         default: EcranFond(titre: o.titre, image: "fond-" + o.rawValue)
         }

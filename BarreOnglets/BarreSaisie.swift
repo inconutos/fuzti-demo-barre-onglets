@@ -148,12 +148,10 @@ struct BarreSaisieFuzti: View {
         .modifier(VerreBarreOnglets(rayon: Self.hauteurRepos / 2))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("capsule-prompt")
-        // Le clavier est fermé dans la même transaction que la montée de la feuille (une seule transition : la feuille
-        // monte pendant que le clavier descend) et reste fermé tant que la feuille et ses menus sont ouverts ; il revient
-        // à sa fermeture.
-        .sheet(isPresented: $configurer, onDismiss: { focus.wrappedValue = true }) {
-            FeuilleConfigurer()
-        }
+        // Feuille ouverte : la barre s'efface aussitôt (la feuille la recouvre) ; elle ne reste jamais suspendue à
+        // mi-hauteur pendant que le clavier descend. Elle revient avec le clavier à la fermeture de la feuille.
+        .opacity(configurer ? 0 : 1)
+        .animation(.easeOut(duration: 0.12), value: configurer)
     }
 
     // MARK: Le champ
@@ -227,12 +225,18 @@ struct BarreSaisieFuzti: View {
         .accessibilityIdentifier("puce-modele")
     }
 
-    /// Une seule transition : le clavier descend pendant que la feuille monte ; la barre garde ses deux rangées
-    /// (`configurer` maintient `deploye`), elle ne retombe pas en une ligne.
+    /// Une seule transition (run 11) : le clavier est rendu (resignFirstResponder) et la feuille présentée par UIKit dans
+    /// le même tour de boucle ; elle monte pendant que le clavier descend, sans laisser voir la Terrasse entre les deux.
+    /// La barre garde ses deux rangées (`configurer` maintient `deploye`) et s'efface sous la feuille.
     private func ouvrirConfigurer() {
-        withAnimation(.smooth(duration: 0.3)) {
-            configurer = true
-            focus.wrappedValue = false
+        configurer = true
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        focus.wrappedValue = false
+        PresentateurFeuille.presenter { fermer in
+            FeuilleConfigurer(fermer: fermer)
+        } fermee: {
+            withAnimation(.smooth(duration: 0.25)) { configurer = false }
+            focus.wrappedValue = true
         }
     }
 
@@ -314,6 +318,9 @@ struct FileAttenteFuzti: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    // Identifiant sur le bouton lui-même (toujours exposé à l'accessibilité, réponse en cours ou après
+                    // Stop) : XCUITest retrouve la ligne et sa croix dans tous les états.
+                    .accessibilityIdentifier("file-message")
                     .accessibilityLabel("En attente : " + m.texte)
                     .accessibilityHint(reponseEnCours ? "Partira à la fin de la réponse" : "Toucher pour l’envoyer maintenant")
                     Button { annuler(m.id) } label: {
@@ -332,7 +339,6 @@ struct FileAttenteFuzti: View {
                 .frame(minHeight: 34)
                 .modifier(VerreBarreOnglets(rayon: 17))
                 .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("file-message")
                 .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
         }
@@ -342,14 +348,15 @@ struct FileAttenteFuzti: View {
 
 // MARK: - La feuille « Configurer »
 
-/// Feuille système à hauteur réduite, avec sa poignée (verre Liquid Glass natif des feuilles sur iOS 26) : une liste
+/// Feuille système à hauteur réduite, avec sa poignée, sur le fond système opaque des feuilles à liste : une liste
 /// groupée dont chaque ligne ouvre un menu système (pop-up en verre, coche sur le choix), « Réinitialiser » et
 /// « Terminé ».
 struct FeuilleConfigurer: View {
     @AppStorage(ReglagesFuzti.cleModele) private var modele = ReglagesFuzti.modeleDefaut
     @AppStorage(ReglagesFuzti.cleEffort) private var effort = ReglagesFuzti.effortDefaut
     @AppStorage(ReglagesFuzti.cleVitesse) private var vitesse = ReglagesFuzti.vitesseDefaut
-    @Environment(\.dismiss) private var fermer
+    /// Ferme la feuille (présentée par UIKit, PresentateurFeuille).
+    var fermer: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -364,7 +371,6 @@ struct FeuilleConfigurer: View {
                     ligne("Réflexion", "brain", ReglagesFuzti.efforts, effortNormalise, id: "reglage-reflexion")
                     ligne("Vitesse", "hare", ReglagesFuzti.vitesses, $vitesse, id: "reglage-vitesse")
                 }
-                .listRowBackground(Color.primary.opacity(0.07))
                 Section {
                     Button("Réinitialiser") {
                         modele = ReglagesFuzti.modeleDefaut
@@ -374,7 +380,6 @@ struct FeuilleConfigurer: View {
                     .foregroundStyle(Color.accentFuzti)
                     .accessibilityIdentifier("reglages-reinitialiser")
                 }
-                .listRowBackground(Color.primary.opacity(0.07))
             }
             .listStyle(.insetGrouped)
             .scrollContentBackground(.hidden)
@@ -387,10 +392,10 @@ struct FeuilleConfigurer: View {
             .padding(.bottom, 12)
             .accessibilityIdentifier("reglages-termine")
         }
+        // Le fond système des feuilles à liste (comme Réglages) : opaque et lisible, rien ne transparaît derrière.
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         // Le clavier ne pousse jamais la feuille : elle garde sa hauteur, ses lignes restent visibles.
         .ignoresSafeArea(.keyboard, edges: .bottom)
-        .presentationDetents([.medium])
-        .presentationDragIndicator(.visible)
         // `.contain` : l'identifiant de la feuille ne remplace pas ceux de ses boutons (reglages-termine…).
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("feuille-configurer")
@@ -450,6 +455,50 @@ private struct BoutonTermine: ViewModifier {
                 .foregroundStyle(Color.black)
                 .buttonBorderShape(.capsule)
                 .controlSize(.large)
+        }
+    }
+}
+
+// MARK: - Présentation UIKit de la feuille
+
+/// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant. Présentée
+/// dans le même tour de boucle que resignFirstResponder, elle monte pendant que le clavier descend.
+@MainActor
+enum PresentateurFeuille {
+    static func presenter<V: View>(_ contenu: (@escaping () -> Void) -> V, fermee: @escaping () -> Void) {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let fenetre = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first,
+              var haut = fenetre.rootViewController else { fermee(); return }
+        while let suivant = haut.presentedViewController { haut = suivant }
+        let boite = BoiteFermeture()
+        let hote = HoteFeuille(rootView: contenu({ boite.fermer() }))
+        boite.fermer = { [weak hote] in hote?.dismiss(animated: true) }
+        hote.fermee = fermee
+        hote.modalPresentationStyle = .pageSheet
+        hote.view.backgroundColor = .systemGroupedBackground
+        if let feuille = hote.sheetPresentationController {
+            feuille.detents = [.medium()]
+            feuille.prefersGrabberVisible = true
+            feuille.preferredCornerRadius = nil
+        }
+        haut.present(hote, animated: true)
+    }
+}
+
+@MainActor
+private final class BoiteFermeture {
+    var fermer: () -> Void = {}
+}
+
+/// L'hôte de la feuille : prévient à sa fermeture (Terminé, glissé vers le bas ou toucher hors de la feuille).
+private final class HoteFeuille<V: View>: UIHostingController<V> {
+    var fermee: (() -> Void)?
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil {
+            fermee?()
+            fermee = nil
         }
     }
 }

@@ -28,7 +28,10 @@ open BarreOnglets.xcodeproj
 
 Le fichier `.github/workflows/demo.yml` se déclenche sur `push` et `workflow_dispatch`.
 
-- Il tourne sur un runner macos-26 avec Xcode 26.x, sur un simulateur iPhone 17 Pro sous iOS 26.x.
+- Il tourne sur des runners macos-26 avec Xcode 26.x, en deux jobs.
+- Job `compile` : `xcodebuild build-for-testing -destination 'generic/platform=iOS Simulator'`, sans simulateur. Une erreur de compilation arrête la suite. XcodeGen (version épinglée) et DerivedData sont en cache.
+- Job `demo` : le simulateur iPhone 17 Pro sous iOS 26.x démarre en tâche de fond pendant la récupération des produits du build, puis `test-without-building` les exécute.
 - Le build n'est pas signé.
-- Le test `DemoBarreOngletsUITests` est filmé avec `xcrun simctl io booted recordVideo --codec h264`. Il touche chaque onglet, fait un appui long suivi d'un glissé de l'Accueil au Profil puis retour (la loupe Liquid Glass suit le doigt), puis ouvre le clavier dans la barre de prompt. Il tape un message, ouvre la puce, puis la feuille « Configurer » et son menu Réflexion (choix Approfondi). Il envoie le message et montre la réponse simulée avec Stop. Il met un second message en file, appuie sur Stop (la file reste), puis annule le message en file (captures 13a à 13g).
-- La vidéo `.mp4` et les captures PNG sont publiées dans l'artefact `demo-barre-onglets-ios26`.
+- Une capture est prise par état. La vidéo n'est enregistrée que si `film` vaut `true` (entrée de `workflow_dispatch`, vraie par défaut ; toujours vraie sur `push` pour l'instant).
+- Le test `DemoBarreOngletsUITests` est filmé avec `xcrun simctl io <simulateur> recordVideo --codec h264`. Il touche chaque onglet, fait un appui long suivi d'un glissé de l'Accueil au Profil puis retour (la loupe Liquid Glass suit le doigt), puis ouvre le clavier dans la barre de prompt. Il tape un message, ouvre la puce, puis la feuille « Configurer » et son menu Réflexion (choix Approfondi). Il envoie le message et montre la réponse simulée avec Stop. Il met un second message en file, appuie sur Stop (la file reste), puis annule le message en file (captures 13a à 13g).
+- La vidéo `.mp4` (si filmée) et les captures PNG sont publiées dans l'artefact `demo-barre-onglets-ios26`.

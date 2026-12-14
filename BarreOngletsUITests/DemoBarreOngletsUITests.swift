@@ -108,6 +108,9 @@ final class DemoBarreOngletsUITests: XCTestCase {
 
         // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
         puce.tap()
+        // Capture pendant la transition : la feuille monte déjà pendant que le clavier descend (ni Terrasse révélée,
+        // ni barre suspendue à mi-hauteur).
+        capturer(app, "13-transition-feuille")
         // Par identifiant, ou à défaut par libellé (« Terminé »).
         let termine = bouton(app, id: "reglages-termine", libelle: "Terminé")
         XCTAssertTrue(termine.waitForExistence(timeout: 8), "Feuille « Configurer » non ouverte")
@@ -159,7 +162,8 @@ final class DemoBarreOngletsUITests: XCTestCase {
         XCTAssertTrue(envoyer.waitForExistence(timeout: 3), "Le rond d'envoi ne revient pas pendant la réponse")
         XCTAssertFalse(stop.exists, "Stop reste affiché alors que du texte est saisi")
         envoyer.tap()
-        let enFile = app.descendants(matching: .any).matching(identifier: "file-message").firstMatch
+        // Identifiants portés par les boutons de la carte (texte et croix) : toujours exposés, réponse en cours ou non.
+        let enFile = app.buttons["file-message"]
         XCTAssertTrue(enFile.waitForExistence(timeout: 5), "Le message n'est pas mis en file d'attente")
         XCTAssertTrue(stop.waitForExistence(timeout: 3), "La réponse a été coupée par l'envoi")
         pause(2)
@@ -167,12 +171,14 @@ final class DemoBarreOngletsUITests: XCTestCase {
         stop.tap()
         pause(1.2)
         XCTAssertFalse(stop.exists, "Stop n'a pas arrêté la réponse")
-        XCTAssertTrue(enFile.exists, "La file d'attente a disparu après Stop")
+        XCTAssertTrue(enFile.waitForExistence(timeout: 3), "La file d'attente a disparu après Stop")
         capturer(app, "13f-apres-stop-file-gardee")
         let annuler = app.buttons["file-annuler"]
-        if annuler.waitForExistence(timeout: 3) { annuler.tap() }
+        XCTAssertTrue(annuler.waitForExistence(timeout: 3), "La croix de la file d'attente est introuvable")
+        if annuler.exists { annuler.tap() }
         pause(1.2)
         XCTAssertFalse(enFile.exists, "La croix n'a pas retiré le message de la file")
+        XCTAssertFalse(annuler.exists, "La carte de file reste affichée après la croix")
         capturer(app, "13g-file-annulee")
 
         // 4. Clavier fermé (toucher hors du champ, en haut de l'écran) : la barre de prompt revient juste au-dessus
