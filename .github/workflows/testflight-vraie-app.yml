@@ -1,0 +1,201 @@
+name: TestFlight vraie app Fuzti (bundle de test com.fuzti.demo.barre)
+
+# Construit la VRAIE app SwiftUI Fuzti (dépôt privé inconutos/Fuzty, code/app-native/ios-swiftui) sous la fiche de test
+# « Fuzti Démo » (com.fuzti.demo.barre), version 1.1, icône « TEST ». Le code source n'est PAS publié ici : il est
+# présent uniquement chiffré (AES-256, .github/vraie-app/source.tar.gz.enc), la clé est le secret SOURCE_KEY.
+# Le journal n'affiche aucune ligne de code : seulement des noms de fichiers et des messages d'erreur courts.
+on:
+  push:
+    branches: [vraie-app]
+    paths: ['.github/vraie-app/**', '.github/workflows/testflight-vraie-app.yml']
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: "Numéro de build"
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-vraie-app
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
+  BUNDLE_ID: com.fuzti.demo.barre
+  NOM_AFFICHE: "Fuzti Test"
+  MARKETING_VERSION: "1.1"
+
+jobs:
+  testflight:
+    runs-on: macos-26
+    timeout-minutes: 50
+    env:
+      BUILD_NUMBER: ${{ inputs.build_number != '' && inputs.build_number || '7' }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Secrets (sans les afficher)
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_APPSTORE: ${{ secrets.IOS_PROFILE_APPSTORE }}
+          SOURCE_KEY: ${{ secrets.SOURCE_KEY }}
+        run: |
+          set -euo pipefail
+          for nom in APPLE_TEAM_ID ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 IOS_DIST_P12 IOS_DIST_P12_PASSWORD IOS_PROFILE_APPSTORE SOURCE_KEY; do
+            if [ -z "${!nom}" ]; then echo "::error::Secret manquant : $nom"; exit 1; fi
+          done
+          case "$BUILD_NUMBER" in ''|*[!0-9.]*) echo "::error::Numéro de build invalide"; exit 1 ;; esac
+          echo "ARCHIVE=$RUNNER_TEMP/Fuzti.xcarchive" >> "$GITHUB_ENV"
+          echo "SORTIE=$RUNNER_TEMP/sortie" >> "$GITHUB_ENV"
+          echo "APPDIR=$RUNNER_TEMP/app" >> "$GITHUB_ENV"
+          echo "Build $MARKETING_VERSION ($BUILD_NUMBER), identifiant $BUNDLE_ID"
+
+      - name: Xcode 26.x
+        run: |
+          set -euo pipefail
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          xcodebuild -version | head -1 | grep -qE '^Xcode 26\.' || { echo "::error::Xcode 26.x requis"; exit 1; }
+          xcodebuild -version | head -1
+
+      - name: XcodeGen
+        run: |
+          set -euo pipefail
+          T=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$T/xcodegen.zip" "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$T/xcodegen.zip" -d "$T"
+          rm -rf ~/.xcodegen-bin && mv "$T/xcodegen" ~/.xcodegen-bin
+
+      - name: Déchiffrer le code (hors du dépôt)
+        env:
+          SOURCE_KEY: ${{ secrets.SOURCE_KEY }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$APPDIR"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SOURCE_KEY \
+            -in .github/vraie-app/source.tar.gz.enc | tar -xzf - -C "$APPDIR"
+          test -f "$APPDIR/ios-swiftui/project.yml"
+          # Icône « TEST » à la place de l'icône Fuzti (même format de catalogue : une image universelle 1024).
+          ICONE="$APPDIR/ios-swiftui/Fuzti/Resources/Assets.xcassets/AppIcon.appiconset"
+          rm -f "$ICONE"/*
+          cp .github/testflight-assets/AppIcon-Contents.json "$ICONE/Contents.json"
+          cp .github/testflight-assets/AppIcon-1024.png "$ICONE/AppIcon-1024.png"
+          echo "Code déchiffré, icône TEST en place."
+
+      - name: Projet (XcodeGen)
+        run: |
+          set -euo pipefail
+          cd "$APPDIR/ios-swiftui"
+          ~/.xcodegen-bin/bin/xcodegen generate --spec project.yml --quiet
+          test -d Fuzti.xcodeproj
+
+      - name: Archive Release non signée
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -euo pipefail
+          cd "$APPDIR/ios-swiftui"
+          mkdir -p "$SORTIE"
+          set +e
+          # Sans entitlements : le profil de test n'a pas « Se connecter avec Apple » (qui ne marcherait pas
+          # de toute façon hors com.fuzti.app).
+          xcodebuild archive -project Fuzti.xcodeproj -scheme Fuzti -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS="" \
+            PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            MARKETING_VERSION="$MARKETING_VERSION" CURRENT_PROJECT_VERSION="$BUILD_NUMBER" \
+            COMPILER_INDEX_STORE_ENABLE=NO > "$SORTIE/archive.log" 2>&1
+          CODE=$?
+          set -e
+          # Aucune ligne de code dans le journal public : fichier + message tronqué seulement.
+          grep -E ' error: ' "$SORTIE/archive.log" | sed -E 's#^.*/([^/]+:[0-9]+:[0-9]+: error: )#\1#' | cut -c1-160 | sort -u | head -40 || true
+          grep -E '\*\* ARCHIVE' "$SORTIE/archive.log" || true
+          if [ $CODE -ne 0 ]; then echo "::error::Archive en échec (code $CODE)"; exit $CODE; fi
+          test -d "$ARCHIVE/Products/Applications/Fuzti.app"
+
+      - name: Info.plist archivé
+        run: |
+          set -euo pipefail
+          PLIST="$ARCHIVE/Products/Applications/Fuzti.app/Info.plist"
+          PB=/usr/libexec/PlistBuddy
+          "$PB" -c "Set :CFBundleDisplayName $NOM_AFFICHE" "$PLIST"
+          "$PB" -c "Set :CFBundleIdentifier $BUNDLE_ID" "$PLIST"
+          "$PB" -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST" 2>/dev/null || "$PB" -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST"
+          "$PB" -c "Set :ApplicationProperties:CFBundleIdentifier $BUNDLE_ID" "$ARCHIVE/Info.plist"
+          test "$("$PB" -c 'Print :CFBundleVersion' "$PLIST")" = "$BUILD_NUMBER"
+          test "$("$PB" -c 'Print :CFBundleShortVersionString' "$PLIST")" = "$MARKETING_VERSION"
+          "$PB" -c 'Print :CFBundleIconName' "$PLIST" >/dev/null 2>&1 || "$PB" -c 'Add :CFBundleIconName string AppIcon' "$PLIST"
+          ls "$ARCHIVE/Products/Applications/Fuzti.app" | grep -i appicon || echo "::warning::aucun PNG AppIcon à la racine"
+          echo "$("$PB" -c 'Print :CFBundleIdentifier' "$PLIST") $("$PB" -c 'Print :CFBundleShortVersionString' "$PLIST") ($BUILD_NUMBER)"
+
+      - name: Signature à l'export + envoi TestFlight
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_DIST_P12: ${{ secrets.IOS_DIST_P12 }}
+          IOS_DIST_P12_PASSWORD: ${{ secrets.IOS_DIST_P12_PASSWORD }}
+          IOS_PROFILE_APPSTORE: ${{ secrets.IOS_PROFILE_APPSTORE }}
+        run: |
+          set -euo pipefail
+          umask 077
+          KEY_PATH="$RUNNER_TEMP/AuthKey_api.p8"; P12="$RUNNER_TEMP/dist.p12"; PROF="$RUNNER_TEMP/app.mobileprovision"
+          KC="$RUNNER_TEMP/build.keychain-db"; KCPW="$(uuidgen)"; PROF_INSTALLE=""
+          nettoyer() { rm -f "$KEY_PATH" "$P12" "$PROF"; [ -n "$PROF_INSTALLE" ] && rm -f "$PROF_INSTALLE"; security delete-keychain "$KC" 2>/dev/null || true; }
+          trap nettoyer EXIT
+          printf '%s' "$ASC_KEY_P8" | base64 --decode > "$KEY_PATH"
+          security create-keychain -p "$KCPW" "$KC"
+          security set-keychain-settings -lut 3600 "$KC"
+          security unlock-keychain -p "$KCPW" "$KC"
+          printf '%s' "$IOS_DIST_P12" | base64 --decode > "$P12"
+          security import "$P12" -k "$KC" -P "$IOS_DIST_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/xcodebuild >/dev/null
+          rm -f "$P12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" >/dev/null
+          security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+          printf '%s' "$IOS_PROFILE_APPSTORE" | base64 --decode > "$PROF"
+          security cms -D -i "$PROF" > "$RUNNER_TEMP/profil.plist"
+          PROF_UUID=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$RUNNER_TEMP/profil.plist")
+          PROF_NAME=$(/usr/libexec/PlistBuddy -c 'Print :Name' "$RUNNER_TEMP/profil.plist")
+          rm -f "$RUNNER_TEMP/profil.plist"
+          mkdir -p "$HOME/Library/MobileDevice/Provisioning Profiles"
+          PROF_INSTALLE="$HOME/Library/MobileDevice/Provisioning Profiles/$PROF_UUID.mobileprovision"
+          cp "$PROF" "$PROF_INSTALLE"
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>manual</string>
+            <key>signingCertificate</key><string>Apple Distribution</string>
+            <key>provisioningProfiles</key><dict><key>${BUNDLE_ID}</key><string>${PROF_NAME}</string></dict>
+            <key>teamID</key><string>${APPLE_TEAM_ID}</string>
+            <key>uploadSymbols</key><false/>
+            <key>manageAppVersionAndBuildNumber</key><false/>
+          </dict>
+          </plist>
+          PLIST
+          set +e
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" \
+            -authenticationKeyPath "$KEY_PATH" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" \
+            > "$SORTIE/export.log" 2>&1
+          CODE=$?
+          set -e
+          grep -E 'error|Error|EXPORT|Upload|succeeded|failed' "$SORTIE/export.log" | grep -v '^\s*$' | cut -c1-220 | tail -25 || true
+          if [ $CODE -ne 0 ]; then echo "::error::Export / envoi en échec (code $CODE)"; exit $CODE; fi
+          echo "Build $MARKETING_VERSION ($BUILD_NUMBER) envoyé à App Store Connect."
