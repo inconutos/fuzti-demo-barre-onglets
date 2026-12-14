@@ -1,0 +1,126 @@
+name: Captures rapides (états par -FZEtat)
+
+# Un seul job macos-26, sans XCUITest ni vidéo (~5 min à froid, ~3 min avec les caches) : l'app est construite pour le
+# simulateur, puis lancée une fois par état avec `-FZEtat <nom>` (App.swift › EtatDemo) et capturée par
+# `simctl io screenshot`. Complète demo.yml (test XCUITest filmé) sans le remplacer. Aucun secret, aucune signature,
+# aucun envoi.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un groupe par commit et aucune annulation (comme demo.yml).
+concurrency:
+  group: captures-rapides-${{ github.sha }}
+  cancel-in-progress: false
+
+env:
+  XCODEGEN_VERSION: "2.49.1"
+
+jobs:
+  captures:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+
+      - name: Xcode 26.x et simulateur en tâche de fond
+        id: xcode
+        run: |
+          set -euo pipefail
+          XC=$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -1 || true)
+          if [ -n "$XC" ]; then sudo xcode-select -s "$XC/Contents/Developer"; fi
+          # Sortie écrite dans un fichier : pas de tube vers head/grep (Broken pipe aléatoire sous pipefail).
+          xcodebuild -version > /tmp/xv.txt 2>&1 || true
+          cat /tmp/xv.txt
+          V=$(head -1 /tmp/xv.txt || true)
+          case "$V" in "Xcode 26."*) ;; *) echo "::error::Xcode 26.x requis (trouvé : $V)"; exit 1 ;; esac
+          echo "version=$(tr '\n' ' ' < /tmp/xv.txt | tr -cs 'A-Za-z0-9.' '-')" >> "$GITHUB_OUTPUT"
+          # Clavier logiciel visible : clavier matériel déconnecté AVANT le démarrage.
+          defaults write com.apple.iphonesimulator ConnectHardwareKeyboard -bool false
+          RT=$(xcrun simctl list runtimes -j | python3 -c 'import json,sys;r=[x for x in json.load(sys.stdin)["runtimes"] if x["isAvailable"] and x["platform"]=="iOS" and x["version"].startswith("26.")];print(r[-1]["identifier"] if r else "")')
+          test -n "$RT" || { echo "::error::Aucun runtime iOS 26.x"; xcrun simctl list runtimes; exit 1; }
+          UDID=$(xcrun simctl create captures-barre com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$RT")
+          mkdir -p sortie/captures
+          nohup xcrun simctl boot "$UDID" > sortie/boot.log 2>&1 &
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+
+      - name: Cache XcodeGen
+        id: cache-xcodegen
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: ~/.xcodegen-bin
+          key: xcodegen-${{ env.XCODEGEN_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: XcodeGen (version épinglée)
+        if: steps.cache-xcodegen.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          T=$(mktemp -d)
+          curl -fsSL --retry 3 -o "$T/xcodegen.zip" \
+            "https://github.com/yonaskolb/XcodeGen/releases/download/${XCODEGEN_VERSION}/xcodegen.zip"
+          unzip -q "$T/xcodegen.zip" -d "$T"
+          rm -rf ~/.xcodegen-bin
+          mv "$T/xcodegen" ~/.xcodegen-bin
+
+      - name: Cache DerivedData
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809
+        with:
+          path: ${{ github.workspace }}/../dd-captures
+          key: ddcap-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-${{ hashFiles('project.yml', 'BarreOnglets/**') }}
+          restore-keys: |
+            ddcap-${{ runner.arch }}-${{ steps.xcode.outputs.version }}-
+
+      - name: Build simulateur (app seule)
+        run: |
+          set -euo pipefail
+          ~/.xcodegen-bin/bin/xcodegen generate --spec project.yml
+          xcodebuild build -project BarreOnglets.xcodeproj -scheme BarreOnglets -configuration Debug \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$GITHUB_WORKSPACE/../dd-captures" \
+            ARCHS=arm64 ONLY_ACTIVE_ARCH=NO COMPILER_INDEX_STORE_ENABLE=NO \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO > sortie/build.log 2>&1 \
+            || { grep -E ' error:' sortie/build.log | head -60 || true; tail -40 sortie/build.log; exit 1; }
+          APP=$(find "$GITHUB_WORKSPACE/../dd-captures/Build/Products" -maxdepth 2 -name 'BarreOnglets.app' | head -1)
+          test -n "$APP"
+          echo "APP=$APP" >> "$GITHUB_ENV"
+
+      - name: Captures (une par état)
+        run: |
+          set -euo pipefail
+          xcrun simctl bootstatus "$UDID" -b
+          # Clavier iOS natif sans aides ni introduction « Glisser pour écrire » (comme demo.yml).
+          for CLE in KeyboardContinuousPathEnabled KeyboardAutocorrection KeyboardPrediction KeyboardCapsLock \
+                     KeyboardAutocapitalization KeyboardCheckSpelling KeyboardShowPredictionBar; do
+            xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences "$CLE" -bool false || true
+          done
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
+          xcrun simctl spawn "$UDID" defaults write com.apple.keyboard.preferences DidShowGestureKeyboardIntroduction -bool true || true
+          xcrun simctl ui "$UDID" appearance dark || true
+          xcrun simctl status_bar "$UDID" override --time 9:41 --batteryState charged --batteryLevel 100 --wifiBars 3 --cellularBars 4 || true
+          xcrun simctl install "$UDID" "$APP"
+          i=0
+          for e in accueil clavier texte configurer reflexion reponse file bureau messages wallet profil verre; do
+            i=$((i+1))
+            xcrun simctl terminate "$UDID" com.fuzti.demo.barre 2>/dev/null || true
+            xcrun simctl launch "$UDID" com.fuzti.demo.barre -FZEtat "$e" >/dev/null
+            # Clavier et feuille : animations du système (feuille 0,6 s après le focus, menu 0,8 s après la feuille).
+            case "$e" in configurer) sleep 4 ;; reflexion) sleep 5 ;; clavier|texte) sleep 3 ;; *) sleep 2 ;; esac
+            xcrun simctl io "$UDID" screenshot "sortie/captures/$(printf '%02d' $i)-$e.png" >/dev/null
+            echo "Capture $e"
+          done
+          ls -la sortie/captures
+
+      - name: Artefact (PNG)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: captures-rapides-barre-onglets
+          path: |
+            sortie/captures/*.png
+            sortie/build.log
+          if-no-files-found: warn
+          retention-days: 14

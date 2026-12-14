@@ -100,11 +100,18 @@ struct BarreSaisieFuzti: View {
     let micro: () -> Void
     let envoyer: () -> Void
     var stop: () -> Void = {}
+    /// Captures rapides (-FZEtat configurer / reflexion) : la feuille s'ouvre 0,6 s après l'apparition, et, pour
+    /// `menuAuDemarrage`, le menu de cette ligne (identifiant d'accessibilité) s'ouvre ensuite. Sans argument : rien.
+    var ouvrirAuDemarrage = false
+    var menuAuDemarrage: String? = nil
 
     @AppStorage(ReglagesFuzti.cleModele) private var modele = ReglagesFuzti.modeleDefaut
     @AppStorage(ReglagesFuzti.cleEffort) private var effort = ReglagesFuzti.effortDefaut
     @State private var configurer = false
     @State private var pouls = false
+    /// Haut de la capsule dans la fenêtre (run 14) : le bord haut du voile posé au tap. Une boîte, pas un état : la
+    /// mesure ne redessine pas la barre.
+    @State private var mesure = MesureCapsule()
     @Namespace private var espace
 
     /// Hauteur au repos : une ligne de 36 pt et 6 pt de marge en haut et en bas (le sol de la scène de l'Accueil).
@@ -148,6 +155,12 @@ struct BarreSaisieFuzti: View {
         .modifier(VerreBarreOnglets(rayon: Self.hauteurRepos / 2))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("capsule-prompt")
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }) { mesure.haut = $0 }
+        .task {
+            guard ouvrirAuDemarrage else { return }
+            try? await Task.sleep(for: .milliseconds(600))
+            ouvrirConfigurer()
+        }
         // Run 13 : la barre ne s'efface plus. Elle reste à la position du clavier tant que la feuille monte, et la
         // feuille la recouvre ; elle ne redescend qu'une fois cachée sous la feuille (voir ouvrirConfigurer).
     }
@@ -223,6 +236,11 @@ struct BarreSaisieFuzti: View {
         .accessibilityIdentifier("puce-modele")
     }
 
+    /// Run 14 : au run 49280676496, la feuille ne montait que ~1,2 s après le tap ; entre-temps, le clavier était déjà
+    /// descendu et la Terrasse, la barre d'onglets et la barre retombée restaient visibles ~1,1 s. Désormais, un voile
+    /// opaque de la couleur de la feuille couvre le bas de l'écran DÈS le tap, au-dessus de la barre d'onglets, sous le
+    /// clavier qui descend et sous la feuille qui monte (PresentateurFeuille) : aucun état intermédiaire n'est visible.
+    ///
     /// Une seule transition (run 13 quater). Au run 13, la feuille était présentée clavier ouvert et le clavier n'était
     /// rendu que dans la complétion de `present`. Or UIKit, en présentant une feuille modale, retire lui-même le clavier
     /// au champ de la vue qui présente, alors que le `@FocusState` de SwiftUI restait à `true` : SwiftUI cherchait à
@@ -234,8 +252,11 @@ struct BarreSaisieFuzti: View {
     /// seul secours à délai fixe court (0,25 s) rend le clavier si SwiftUI l'avait repris.
     private func ouvrirConfigurer() {
         configurer = true
-        PresentateurFeuille.presenter { fermer in
+        let menu = menuAuDemarrage
+        PresentateurFeuille.presenter(hautVoile: mesure.haut) { fermer in
             FeuilleConfigurer(fermer: fermer)
+        } presentee: { hote in
+            if let menu { PresentateurFeuille.ouvrirMenu(menu, dans: hote) }
         } fermee: {
             withAnimation(.smooth(duration: 0.25)) { configurer = false }
             focus.wrappedValue = true
@@ -505,18 +526,21 @@ private struct BoutonTermine: ViewModifier {
 
 /// Présente une feuille système UIKit (pageSheet, hauteur moyenne, poignée) au-dessus de l'écran courant, tout de suite
 /// (appel synchrone de `present`, sans attente). `presentee` est appelée une fois la feuille en place.
+/// Run 14 : un voile opaque (VoileFeuille) est posé dans la fenêtre dès l'appel et retiré une fois la feuille en place.
 @MainActor
 enum PresentateurFeuille {
-    static func presenter<V: View>(_ contenu: (@escaping () -> Void) -> V, presentee: @escaping () -> Void = {},
+    static func presenter<V: View>(hautVoile: CGFloat? = nil, _ contenu: (@escaping () -> Void) -> V,
+                                   presentee: @escaping (UIViewController) -> Void = { _ in },
                                    fermee: @escaping () -> Void) {
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
         guard let fenetre = scenes.flatMap(\.windows).first(where: \.isKeyWindow) ?? scenes.first?.windows.first,
-              var haut = fenetre.rootViewController else { presentee(); fermee(); return }
+              var haut = fenetre.rootViewController else { fermee(); return }
         while let suivant = haut.presentedViewController { haut = suivant }
+        let voile = VoileFeuille.poser(dans: fenetre, haut: hautVoile)
         let boite = BoiteFermeture()
         let hote = HoteFeuille(rootView: contenu({ boite.fermer() }))
         boite.fermer = { [weak hote] in hote?.dismiss(animated: true) }
-        hote.fermee = fermee
+        hote.fermee = { voile.retirer(); fermee() }
         hote.modalPresentationStyle = .pageSheet
         hote.view.backgroundColor = .systemGroupedBackground
         if let feuille = hote.sheetPresentationController {
@@ -525,8 +549,73 @@ enum PresentateurFeuille {
             feuille.preferredCornerRadius = nil
         }
         // Présentée immédiatement, dans le tour de boucle du tap ; l'appelant rend le clavier juste après.
-        haut.present(hote, animated: true, completion: presentee)
+        haut.present(hote, animated: true) { [weak hote] in
+            voile.retirer()
+            if let hote { presentee(hote) }
+        }
     }
+
+    /// Ouvre le menu système d'une ligne de la feuille (captures rapides seulement). Un `Menu` SwiftUI n'a pas d'API
+    /// d'ouverture : on cherche, 0,8 s après la présentation, le `UIControl` qui le porte (identifiant d'accessibilité,
+    /// sinon les contrôles à menu dans l'ordre Modèle, Réflexion, Vitesse) et on appelle `performPrimaryAction()`.
+    static func ouvrirMenu(_ id: String, dans hote: UIViewController) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak hote] in
+            guard let racine = hote?.view else { return }
+            var controles: [UIControl] = []
+            func parcourir(_ v: UIView) {
+                if let c = v as? UIControl { controles.append(c) }
+                v.subviews.forEach(parcourir)
+            }
+            parcourir(racine)
+            let ordre = ["reglage-modele", "reglage-reflexion", "reglage-vitesse"]
+            let aMenu = controles.filter { ($0 as? UIButton)?.showsMenuAsPrimaryAction == true || $0.contextMenuInteraction != nil }
+                .sorted { $0.convert($0.bounds, to: nil).minY < $1.convert($1.bounds, to: nil).minY }
+            let cible = controles.first { $0.accessibilityIdentifier == id }
+                ?? ordre.firstIndex(of: id).flatMap { aMenu.indices.contains($0) ? aMenu[$0] : nil }
+            if #available(iOS 17.4, *) { cible?.performPrimaryAction() }
+        }
+    }
+}
+
+/// Le voile du bas (run 14) : un fond plein, de la couleur de la feuille (systemGroupedBackground), posé dans la fenêtre
+/// au-dessus de la barre d'onglets et de la barre de saisie, du haut de la capsule (ou de la mi-hauteur, s'il est plus
+/// bas : le haut de la feuille moyenne) au bas de l'écran. Le clavier (dans sa propre
+/// fenêtre, au-dessus) descend dessus ; la feuille (conteneur de présentation, ajouté après lui) monte par-dessus. Il est
+/// retiré une fois la feuille en place, ou à sa fermeture, ou au plus tard après 5 s (présentation refusée).
+@MainActor
+private final class VoileFeuille {
+    private weak var vue: UIView?
+
+    static func poser(dans fenetre: UIWindow, haut capsule: CGFloat?) -> VoileFeuille {
+        let voile = VoileFeuille()
+        let b = fenetre.bounds
+        let milieu = b.height * 0.5
+        let mesure = capsule.flatMap { $0.isFinite && $0 > 0 ? $0 - 4 : nil } ?? milieu
+        let haut = min(milieu, max(b.height * 0.3, mesure)).rounded()
+        let v = UIView(frame: CGRect(x: 0, y: haut, width: b.width, height: b.height - haut))
+        v.backgroundColor = .systemGroupedBackground
+        v.layer.cornerRadius = 38
+        v.layer.cornerCurve = .continuous
+        v.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+        v.autoresizingMask = [.flexibleWidth, .flexibleTopMargin]
+        v.isAccessibilityElement = false
+        v.accessibilityElementsHidden = true
+        fenetre.addSubview(v)
+        voile.vue = v
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { voile.retirer() }
+        return voile
+    }
+
+    func retirer() {
+        guard let v = vue else { return }
+        vue = nil
+        UIView.animate(withDuration: 0.15, animations: { v.alpha = 0 }, completion: { _ in v.removeFromSuperview() })
+    }
+}
+
+/// La mesure du haut de la capsule (lue au tap, sans redessin).
+private final class MesureCapsule {
+    var haut: CGFloat?
 }
 
 @MainActor

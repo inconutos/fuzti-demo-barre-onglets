@@ -6,8 +6,10 @@ import Observation
 /// - clavier fermé, une ligne (+, invite, micro) ; clavier ouvert, deux rangées (champ ; +, « Auto Équilibré », micro,
 ///   rond d'envoi cyan dès qu'il y a du texte) ;
 /// - la puce ouvre la feuille système « Configurer » (Modèle, Réflexion, Vitesse) ;
-/// - l'envoi lance une réponse simulée de Fuzti qui s'écrit lettre à lettre : champ vide, le rond devient Stop ; un
-///   message envoyé pendant la réponse rejoint la file d'attente (au-dessus de la barre) et part à sa fin.
+/// - l'envoi lance une réponse simulée de Fuzti qui s'écrit mot à mot : champ vide, le rond devient Stop ; un
+///   message envoyé pendant la réponse rejoint la file d'attente et part à sa fin. Pile du bas (run 14, comme le site et
+///   Android) : la file d'attente EN HAUT, puis la réponse en cours, puis la barre. La file et la réponse sont deux
+///   éléments distincts (file-attente / file-message / file-annuler, et carte-reponse).
 struct BarrePrompt: View {
     @Binding var saisie: String
     var focus: FocusState<Bool>.Binding
@@ -17,20 +19,23 @@ struct BarrePrompt: View {
     @State private var indice = 0
     @State private var conversation = ConversationSimulee()
 
+    /// L'état de capture rapide (-FZEtat), nil sans argument.
+    private let etat = EtatDemo.courant
+
     private static let indices = ["Parle à Fuzti…", "Parle à Fuzti… un trajet ?", "Parle à Fuzti… une annonce ?",
                                   "Parle à Fuzti… un rappel ?"]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            if let reponse = conversation.reponse {
-                carteReponse(question: conversation.question ?? "", reponse: reponse)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
-            }
             if !conversation.file.isEmpty {
                 FileAttenteFuzti(file: conversation.file, reponseEnCours: conversation.enCours,
                                  annuler: { id in conversation.retirer(id) },
                                  envoyerMaintenant: { id in conversation.envoyerMaintenant(id) })
                     .padding(.horizontal, 4)
+            }
+            if let reponse = conversation.reponse {
+                carteReponse(question: conversation.question ?? "", reponse: reponse)
+                    .transition(.opacity.combined(with: .move(edge: .bottom)))
             }
             if plusOuvert { menuPlus }
             BarreSaisieFuzti(saisie: $saisie, focus: focus,
@@ -42,11 +47,23 @@ struct BarrePrompt: View {
                              plus: { plusOuvert.toggle() },
                              micro: { dictee.toggle() },
                              envoyer: envoyer,
-                             stop: { conversation.stopper() })
+                             stop: { conversation.stopper() },
+                             ouvrirAuDemarrage: etat == .configurer || etat == .reflexion,
+                             menuAuDemarrage: etat == .reflexion ? "reglage-reflexion" : nil)
         }
         .animation(.smooth(duration: 0.25), value: conversation.reponse == nil)
         .animation(.easeOut(duration: 0.2), value: plusOuvert)
+        .onAppear {
+            // Captures rapides (-FZEtat reponse / file) : réponse figée en cours, sans écriture (rendu stable).
+            guard etat == .reponse || etat == .file, conversation.reponse == nil else { return }
+            conversation.figer(question: "Trouve-moi un trajet pour Lyon",
+                               reponse: String(ConversationSimulee.texte.prefix(80)),
+                               file: etat == .file ? [MessageEnFile(texte: "Et pour le retour ?"),
+                                                      MessageEnFile(texte: "Un hôtel près de la gare")] : [])
+        }
         .task {
+            // Captures rapides : invite fixe pour un rendu stable.
+            guard etat == nil else { return }
             // Indice vivant : le texte d'invite change toutes les 3 s tant que le champ est vide et fermé.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
@@ -82,6 +99,8 @@ struct BarrePrompt: View {
                 .font(.callout)
                 .foregroundStyle(.primary)
                 .lineLimit(6)
+                // Les derniers mots écrits restent visibles.
+                .truncationMode(.head)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityIdentifier("reponse-simulee")
         }
@@ -121,9 +140,14 @@ struct BarrePrompt: View {
     }
 }
 
-/// Une conversation simulée (aucun réseau) : la réponse s'écrit en une dizaine de secondes, assez pour filmer Stop et
-/// la file d'attente. Mêmes règles que l'app (ChatViewModel) : un envoi pendant une réponse va dans la file, la file
-/// part à la fin de chaque réponse, Stop arrête la réponse et laisse la file en attente.
+/// Une conversation simulée (aucun réseau). Mêmes règles que l'app (ChatViewModel) : un envoi pendant une réponse va
+/// dans la file, la file part à la fin de chaque réponse, Stop arrête la réponse et laisse la file en attente.
+///
+/// Run 14 : la réponse s'écrit mot à mot (un mot toutes les 0,45 s, ~34 s en tout). Au run 49280676496, elle s'écrivait
+/// lettre à lettre toutes les 50 ms et se terminait en ~10 s ; l'app n'étant jamais au repos, XCUITest attendait avant
+/// de taper et d'envoyer le second message, qui partait donc APRÈS la fin de la réponse : il démarrait une nouvelle
+/// réponse (« Et pour demain ? ») au lieu d'aller dans la file. Le rythme plus lent laisse l'app au repos entre deux
+/// mots, et la réponse dure assez pour filmer Stop et la file d'attente.
 @MainActor
 @Observable
 final class ConversationSimulee {
@@ -134,7 +158,10 @@ final class ConversationSimulee {
     var file: [MessageEnFile] = []
     private var tache: Task<Void, Never>?
 
-    private static let texte = "Avec plaisir ! Je regarde ça pour toi : je compare les meilleures options, je vérifie les prix et les délais, puis je te propose un récapitulatif clair. Tu pourras choisir en un geste."
+    static let texte = "Avec plaisir ! Je regarde ça pour toi : je compare les meilleures options du jour, je vérifie les prix, les horaires et les délais de chaque trajet, puis je regarde les places encore libres et les correspondances possibles. Ensuite, je te propose un récapitulatif clair avec les trois meilleures solutions, la moins chère, la plus rapide et la plus confortable. Tu pourras choisir en un geste, et je m'occupe du reste."
+    /// Écriture mot à mot : pause avant le premier mot (« Fuzti réfléchit… »), puis un mot toutes les 0,45 s.
+    private static let attenteDebut: Duration = .milliseconds(1200)
+    private static let pasMot: Duration = .milliseconds(450)
 
     func envoyer(_ t: String) {
         if enCours {
@@ -157,6 +184,17 @@ final class ConversationSimulee {
         reponse = nil
     }
 
+    /// Captures rapides : une réponse « en cours » posée telle quelle, sans tâche d'écriture (elle ne bouge pas).
+    func figer(question: String, reponse: String, file: [MessageEnFile]) {
+        tache?.cancel()
+        tache = nil
+        self.question = question
+        self.reponse = reponse
+        self.file = file
+        enCours = true
+        dejaRepondu = false
+    }
+
     func retirer(_ id: UUID) { file.removeAll { $0.id == id } }
 
     func envoyerMaintenant(_ id: UUID) {
@@ -168,12 +206,14 @@ final class ConversationSimulee {
         question = t
         reponse = ""
         enCours = true
+        tache?.cancel()
         tache = Task { [weak self] in
-            try? await Task.sleep(for: .milliseconds(900))
-            for c in Self.texte {
+            try? await Task.sleep(for: Self.attenteDebut)
+            let mots = Self.texte.split(separator: " ", omittingEmptySubsequences: true)
+            for (i, mot) in mots.enumerated() {
                 if Task.isCancelled { return }
-                self?.reponse?.append(c)
-                try? await Task.sleep(for: .milliseconds(50))
+                self?.reponse?.append((i == 0 ? "" : " ") + String(mot))
+                try? await Task.sleep(for: Self.pasMot)
             }
             if Task.isCancelled { return }
             self?.finir()

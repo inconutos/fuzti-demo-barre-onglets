@@ -18,9 +18,11 @@ on:
 permissions:
   contents: read
 
+# Run 14 : un groupe par commit et aucune annulation. Avant, le push suivant sur le même ref annulait le run iOS
+# en cours (un autre processus pousse régulièrement).
 concurrency:
-  group: demo-${{ github.ref }}
-  cancel-in-progress: true
+  group: demo-${{ github.sha }}
+  cancel-in-progress: false
 
 env:
   XCODEGEN_VERSION: "2.49.1"

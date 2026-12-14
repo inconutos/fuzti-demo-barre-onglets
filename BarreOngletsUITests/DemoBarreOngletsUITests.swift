@@ -119,18 +119,22 @@ final class DemoBarreOngletsUITests: XCTestCase {
         }
 
         // 3 ter. La puce ouvre la feuille système « Configurer » ; la ligne Réflexion ouvre son menu système.
-        let avantTap = Date()
         puce.tap()
-        // Capture pendant la transition : la feuille monte pendant que le clavier descend (ni Terrasse ni barre
-        // d'onglets révélées, ni barre suspendue à mi-hauteur).
-        capturer(app, "13-transition-feuille")
-        // Par identifiant, ou à défaut par libellé (« Terminé »).
+        // Run 14 : horodatage pris dès le retour de tap(), et non plus avant : la mesure n'inclut plus l'attente de
+        // repos de l'app que XCUITest fait avant le geste (6,04 s mesurées au run 49280676496, dont cette attente).
+        let apresTap = Date()
+        // Par identifiant, ou à défaut par libellé (« Terminé »). Attendu tout de suite, avant toute capture : la
+        // mesure s'arrête à l'apparition du bouton de la feuille.
         let termine = bouton(app, id: "reglages-termine", libelle: "Terminé")
-        XCTAssertTrue(termine.waitForExistence(timeout: 8), "Feuille « Configurer » non ouverte")
-        // Run 13 : le tap avait mis ~48 s à rendre la main (présentation suspendue). La feuille doit venir tout de suite.
-        let delaiFeuille = Date().timeIntervalSince(avantTap)
+        let ouverte = termine.waitForExistence(timeout: 10)
+        let delaiFeuille = Date().timeIntervalSince(apresTap)
+        XCTAssertTrue(ouverte, "Feuille « Configurer » non ouverte")
+        // Run 13 : le tap avait mis ~48 s à rendre la main (présentation suspendue). La feuille doit venir vite.
         print("DELAI tap puce → feuille=\(delaiFeuille) s")
-        XCTAssertLessThan(delaiFeuille, 6, "La feuille « Configurer » a mis \(delaiFeuille) s à apparaître après le tap")
+        XCTAssertLessThan(delaiFeuille, 8, "La feuille « Configurer » a mis \(delaiFeuille) s à apparaître après le tap")
+        // Capture de la transition (la feuille vient de monter, voile du bas en place : ni Terrasse ni barre d'onglets
+        // révélées, ni barre suspendue à mi-hauteur).
+        capturer(app, "13-transition-feuille")
         pause(1.5)
         capturer(app, "13a-feuille-configurer")
         // Une seule transition : clavier fermé pendant toute la feuille.

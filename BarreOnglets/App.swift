@@ -6,10 +6,40 @@ import UIKit
 /// ni calque, ni option de compatibilité de l'ancien design dans l'Info.plist.
 @main
 struct BarreOngletsApp: App {
+    init() {
+        // Captures rapides : réglages par défaut à chaque lancement (la puce affiche toujours « Auto Équilibré »).
+        if EtatDemo.courant != nil {
+            for cle in [ReglagesFuzti.cleModele, ReglagesFuzti.cleEffort, ReglagesFuzti.cleVitesse] {
+                UserDefaults.standard.removeObject(forKey: cle)
+            }
+        }
+    }
+
     var body: some Scene {
         WindowGroup {
             RacineOnglets()
                 .preferredColorScheme(.dark)
+        }
+    }
+}
+
+/// Captures rapides : `xcrun simctl launch … com.fuzti.demo.barre -FZEtat <nom>` remplit le domaine d'arguments de
+/// `UserDefaults` ; l'app s'ouvre directement dans cet état (workflow captures-rapides.yml). Sans argument (lancement
+/// normal, test XCUITest) : `courant == nil` et le comportement est strictement identique.
+enum EtatDemo: String, CaseIterable {
+    case accueil, clavier, texte, configurer, reflexion, reponse, file, bureau, messages, wallet, profil, verre
+
+    /// nil = lancement normal : aucun changement de comportement.
+    static let courant: EtatDemo? = UserDefaults.standard.string(forKey: "FZEtat").flatMap(EtatDemo.init(rawValue:))
+
+    /// L'onglet affiché au lancement.
+    var onglet: Onglet {
+        switch self {
+        case .bureau: .bureau
+        case .messages, .verre: .messages
+        case .wallet: .wallet
+        case .profil: .profil
+        default: .accueil
         }
     }
 }
@@ -39,7 +69,7 @@ enum Onglet: String, Hashable, CaseIterable {
 }
 
 struct RacineOnglets: View {
-    @State private var onglet: Onglet = .accueil
+    @State private var onglet: Onglet = EtatDemo.courant?.onglet ?? .accueil
     /// Messages non lus (valeur fixe de démonstration).
     private let nonLus = 3
 
@@ -95,6 +125,14 @@ struct AccueilDemo: View {
                     .padding(.leading, marges.gauche)
                     .padding(.trailing, marges.droite)
                     .padding(.bottom, 8)
+            }
+            .task {
+                // Captures rapides : clavier ouvert (et texte saisi) après l'apparition. Le @FocusState n'a pas de valeur
+                // initiale ; la fenêtre doit être clé, sinon le focus est ignoré.
+                guard let e = EtatDemo.courant, [.clavier, .texte, .configurer, .reflexion].contains(e) else { return }
+                if e == .texte { saisie = "Trouve-moi un trajet pour Lyon demain matin" }
+                try? await Task.sleep(for: .milliseconds(400))
+                focus = true
             }
     }
 
