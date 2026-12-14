@@ -4,9 +4,13 @@ import UIKit
 /// Onglet Messages de la démo : le fond de la vraie page et, dans la barre du haut (à droite), l'entrée de l'écran
 /// « Composants en verre ». Elle ne flotte plus sur la liste et ne cache aucune ligne (run 11).
 struct MessagesDemo: View {
+    /// Page « Composants en verre » poussée ; déjà poussée au lancement pour la capture rapide -FZEtat verre.
+    @State private var verreOuvert = EtatDemo.courant == .verre
+
     var body: some View {
         EcranFond(titre: "Messages", image: "fond-messages")
-            .modifier(EntreeDemoVerre())
+            .modifier(EntreeDemoVerre(ouvert: $verreOuvert))
+            .navigationDestination(isPresented: $verreOuvert) { DemoVerre() }
             // Barre du haut transparente sur la racine : seul le bouton (verre système) est visible.
             .toolbarBackground(.hidden, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
@@ -18,24 +22,30 @@ struct MessagesDemo: View {
 /// 36 × 36). Sur iOS 26, le fond partagé de la barre est masqué (`sharedBackgroundVisibility(.hidden)`) : sinon le
 /// système dessinerait sa propre plaque de verre autour du cadre de 44 pt et le rond grossirait.
 private struct EntreeDemoVerre: ViewModifier {
+    @Binding var ouvert: Bool
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
             content.toolbar {
-                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre() }
+                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre(ouvert: $ouvert) }
                     .sharedBackgroundVisibility(.hidden)
             }
         } else {
             content.toolbar {
-                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre() }
+                ToolbarItem(placement: .topBarTrailing) { LienDemoVerre(ouvert: $ouvert) }
             }
         }
     }
 }
 
+/// Un bouton (run 14) plutôt qu'un NavigationLink : la page est poussée par `navigationDestination(isPresented:)` sur
+/// MessagesDemo, ce qui permet de l'ouvrir dès le lancement (capture rapide). Même dessin, même cible, même identifiant.
 private struct LienDemoVerre: View {
+    @Binding var ouvert: Bool
+
     var body: some View {
-        NavigationLink {
-            DemoVerre()
+        Button {
+            ouvert = true
         } label: {
             Image(systemName: "sparkles")
                 .font(.system(size: 17, weight: .medium))
