@@ -120,7 +120,11 @@ jobs:
           printf '{"info":{"author":"xcode","version":1}}\n' > "$ICONES/Contents.json"
           cp .github/testflight-assets/AppIcon-Contents.json "$ICONES/AppIcon.appiconset/Contents.json"
           cp .github/testflight-assets/AppIcon-1024.png "$ICONES/AppIcon.appiconset/AppIcon-1024.png"
-          plutil -lint "$ICONES/Contents.json" "$ICONES/AppIcon.appiconset/Contents.json"
+          # Validation JSON (plutil -lint lit ces fichiers comme un plist texte sur les runners récents).
+          for F in "$ICONES/Contents.json" "$ICONES/AppIcon.appiconset/Contents.json"; do
+            python3 -I -c 'import json,sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$F" \
+              || { echo "::error::JSON invalide : $F"; exit 1; }
+          done
           LARGEUR=$(sips -g pixelWidth "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/pixelWidth/ {print $2}')
           HAUTEUR=$(sips -g pixelHeight "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/pixelHeight/ {print $2}')
           ALPHA=$(sips -g hasAlpha "$ICONES/AppIcon.appiconset/AppIcon-1024.png" | awk '/hasAlpha/ {print $2}')
