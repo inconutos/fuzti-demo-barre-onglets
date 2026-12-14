@@ -1,4 +1,4 @@
-// Les quatre états, comme le test XCUITest iOS (00-accueil, 12-clavier-ouvert, 13a-feuille-configurer,
+// Les quatre états sur le décor sombre de l'Accueil, comme le test XCUITest iOS (00-accueil, 12-clavier-ouvert, 13a-feuille-configurer,
 // 13e-message-en-file), menés par de vraies interactions : site-repos.png, site-clavier.png, site-configurer.png,
 // site-stop-file.png dans captures/. Même suite d'interactions que le test iOS : « Bonjour Fuzti » tapé, puce → feuille
 // Configurer (capture), puis Réflexion « Approfondi » et Terminé avant la réponse (la puce montre « Auto Approfondi »),
@@ -7,8 +7,8 @@ import {test, expect} from '@playwright/test';
 
 const DOSSIER = process.env.FZ_CAPTURES || 'captures';
 
-async function ouvrir(page) {
-  await page.goto('/?test');
+async function ouvrir(page, url = '/?test') {
+  await page.goto(url);
   await expect(page.locator('nav.fz-navbar')).toBeVisible();
   await expect(page.locator('form.lk-in.fz-barre')).toBeVisible();
   await page.evaluate(() => document.fonts?.ready);
@@ -89,4 +89,18 @@ test('stop-file', async ({page}) => {
   await expect(page.getByTestId('model-pill')).toContainText('Approfondi');
   await expect(page.getByTestId('bouton-stop')).toBeVisible();
   await capturer(page, 'stop-file');
+});
+
+// Cinquième état, propre au site : une page claire (Bureau ; shell.tsx pose data-fz-clair sur la racine .dz) où
+// barres-ios26.css passe les deux barres au verre blanc laiteux, encre sombre (#1d1d1f) et onglet actif #0058B8.
+// site-clair.png (pour la colonne iPhone de la parité : 01-onglet-bureau.png si l'artefact iOS l'a).
+test('clair', async ({page}) => {
+  await ouvrir(page, '/?test&clair');
+  await expect(page.locator('.dz')).toHaveAttribute('data-fz-clair', '');
+  const onglet = (nom) => page.locator('nav.fz-navbar .fz-navbar-tab', {hasText: nom});
+  await expect(onglet('Bureau')).toHaveAttribute('data-on', '');
+  await expect(onglet('Bureau')).toHaveCSS('color', 'rgb(0, 88, 184)');
+  await expect(onglet('Accueil')).toHaveCSS('color', 'rgb(29, 29, 31)');
+  await expect(page.getByLabel('Parle à Fuzti', {exact: true})).toHaveCSS('color', 'rgb(29, 29, 31)');
+  await capturer(page, 'clair');
 });

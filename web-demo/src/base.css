@@ -15,6 +15,17 @@ body{-webkit-font-smoothing:antialiased;-webkit-text-size-adjust:100%}
 /* Le décor de l'Accueil (terrasse.png de la démo iOS), plein écran. */
 .demo-decor{position:absolute;inset:0;background:#1b1d22 url("/terrasse.png") center/cover no-repeat}
 
+/* La page claire (?clair, data-fz-clair) : fond système clair façon Bureau, des lignes colorées sous les barres. */
+html:has(.dz[data-fz-clair]),html:has(.dz[data-fz-clair]) body{background:#f2f2f7;color-scheme:light}
+.dz[data-fz-clair]{color:#1d1d1f}
+.demo-clair{position:absolute;inset:0;overflow:hidden;box-sizing:border-box;padding:70px 16px 0;background:#f2f2f7}
+.demo-clair h1{margin:0 4px 14px;font:700 34px/1.15 var(--font-sans);letter-spacing:.2px;color:#1d1d1f}
+.demo-clair-ligne{display:flex;align-items:center;gap:14px;margin:0 0 10px;padding:14px;border-radius:18px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+.demo-clair-ligne i{flex:none;width:52px;height:52px;border-radius:14px}
+.demo-clair-ligne span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.demo-clair-ligne b{font:600 17px/1.2 var(--font-sans);color:#1d1d1f}
+.demo-clair-ligne small{font:400 15px/1.2 var(--font-sans);color:#6e6e73}
+
 /* La barre d'onglets (nav-bar.css) : capsule fixe, onglets en colonne icône + nom. */
 .fz-navbar{position:fixed;z-index:50;display:flex;align-items:stretch;box-sizing:border-box;isolation:isolate;margin:0}
 .fz-navbar::before{content:"";position:absolute;z-index:-1;pointer-events:none}

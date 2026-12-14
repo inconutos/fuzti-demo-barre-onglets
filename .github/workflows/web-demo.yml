@@ -2,7 +2,8 @@ name: Démo barres site (captures WebKit)
 
 # Les barres du bas de fuzti.com (nav-bar.tsx, voice-composer.tsx, barre-fuzty.tsx et barres-ios26.css recopiés à
 # l'identique) rendues par WebKit (Playwright) au format iPhone 17 Pro : site-repos.png, site-clavier.png,
-# site-configurer.png, site-stop-file.png. Aucun secret, aucun service payant.
+# site-configurer.png, site-stop-file.png (décor sombre de l'Accueil, comme iOS), et site-clair.png (page claire façon
+# Bureau, data-fz-clair : verre blanc laiteux, encre sombre). Aucun secret, aucun service payant.
 on:
   push:
   workflow_dispatch:
@@ -54,7 +55,7 @@ jobs:
           mkdir -p captures
           npm test
           ls -la captures
-          for e in repos clavier configurer stop-file; do test -s "captures/site-$e.png" || { echo "::error::site-$e.png absente"; exit 1; }; done
+          for e in repos clavier configurer stop-file clair; do test -s "captures/site-$e.png" || { echo "::error::site-$e.png absente"; exit 1; }; done
 
       - name: Artefact (captures)
         if: always()

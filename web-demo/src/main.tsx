@@ -15,8 +15,12 @@ import type {MessageEnFile} from '../verbatim/demo/barre-fuzty.js';
 
 const TEXTE = 'Avec plaisir ! Je regarde ça pour toi : je compare les meilleures options, je vérifie les prix et les délais, puis je te propose un récapitulatif clair. Tu pourras choisir en un geste.';
 const LIBELLES = {home: 'Accueil', transactions: 'Bureau', messages: 'Messages', wallet: 'Wallet', profile: 'Profil'};
+const PARAMS = new URLSearchParams(location.search);
 /** ?test : la réponse est figée en cours d'écriture (début du texte, comme la capture iOS) jusqu'à Stop. */
-const TEST = new URLSearchParams(location.search).has('test');
+const TEST = PARAMS.has('test');
+/** ?clair : une page claire (comme le Bureau) : data-fz-clair sur la racine .dz, comme shell.tsx le pose sur fuzti.com
+ *  pour Bureau, Wallet, Profil et leurs sous-pages ; barres-ios26.css passe alors au verre blanc laiteux, encre sombre. */
+const CLAIR = PARAMS.has('clair');
 
 /** Conversation simulée, mêmes règles que l'app (FileEnvois) : un envoi pendant une réponse rejoint la file. */
 function useConversation() {
@@ -63,14 +67,33 @@ function ClavierSimule() {
   </div>;
 }
 
+/** Le contenu d'une page claire façon Bureau (démo seulement) : de quoi voir le verre laiteux flouter quelque chose. */
+function PageClaire() {
+  const lignes = [
+    {t: 'Visite — 12 rue des Lilas', s: 'Demain, 10 h 30', c: '#0A84FF'},
+    {t: 'Accord de location', s: 'À signer', c: '#34C759'},
+    {t: 'Preuves de revenus', s: '3 documents', c: '#FF9F0A'},
+    {t: 'Deal — Studio Bastille', s: 'Offre envoyée', c: '#AF52DE'},
+    {t: 'Visite — 8 avenue Foch', s: 'Vendredi, 18 h', c: '#FF375F'},
+    {t: 'Dossier locataire', s: 'Complet à 80 %', c: '#30B0C7'},
+    {t: 'Quittances', s: 'Novembre reçue', c: '#5856D6'},
+    {t: 'État des lieux', s: 'Lundi, 9 h', c: '#FFCC00'},
+    {t: 'Assurance habitation', s: 'Attestation à joindre', c: '#FF3B30'},
+  ];
+  return <div className="demo-clair" aria-hidden="true">
+    <h1>Bureau</h1>
+    {lignes.map((l) => <div key={l.t} className="demo-clair-ligne"><i style={{background: l.c}} /><span><b>{l.t}</b><small>{l.s}</small></span></div>)}
+  </div>;
+}
+
 function Demo() {
   const [saisie, setSaisie] = useState('');
   const [focus, setFocus] = useState(false);
   const c = useConversation();
   const surFocus = (e: FocusEvent<HTMLDivElement>) => setFocus(e.target instanceof HTMLInputElement);
   const surBlur = () => window.setTimeout(() => setFocus(document.activeElement instanceof HTMLInputElement), 0);
-  return <div className="dz" data-fz-theme="fuzty-bleu" data-clavier={focus ? 'ouvert' : undefined}>
-    <div className="demo-decor" aria-hidden="true" />
+  return <div className="dz" data-fz-theme="fuzty-bleu" data-fz-clair={CLAIR ? '' : undefined} data-clavier={focus ? 'ouvert' : undefined}>
+    {CLAIR ? <PageClaire /> : <div className="demo-decor" aria-hidden="true" />}
     <div className="demo-pile lk gc" onFocus={surFocus} onBlur={surBlur}>
       {c.reponse !== null ? <section className="demo-carte" data-testid="carte-reponse">
         <header><span>{c.question}</span><button type="button" aria-label="Fermer la réponse" onClick={c.fermer}>×</button></header>
@@ -94,7 +117,7 @@ function Demo() {
         envoyerFile={c.maintenant}
       />
     </div>
-    <FzNavBar current="/personal" labels={LIBELLES} exemples={false} />
+    <FzNavBar current={CLAIR ? '/personal/transactions' : '/personal'} labels={LIBELLES} exemples={false} />
     {focus ? <ClavierSimule /> : null}
   </div>;
 }

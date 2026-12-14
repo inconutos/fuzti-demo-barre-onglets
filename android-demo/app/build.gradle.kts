@@ -38,6 +38,12 @@ android {
             // Rendu matériel des captures (RenderNode, RenderEffect) : le flou du verre apparaît comme sur l'appareil.
             it.systemProperty("robolectric.pixelCopyRenderMode", "hardware")
             it.systemProperty("fz.captures", rootProject.file("captures").absolutePath)
+            // Les PNG (android-demo/captures) sont la sortie de ce test : déclarées comme telles, et le test toujours
+            // rejoué (jamais « UP-TO-DATE » ni « FROM-CACHE ») — sinon le cache de Gradle en CI restaure le résultat
+            // de la tâche sans écrire les captures (run 49272876155 : « ls: cannot access 'captures' »).
+            it.outputs.dir(rootProject.file("captures"))
+            it.outputs.upToDateWhen { false }
+            it.outputs.cacheIf { false }
         }
     }
     packaging {

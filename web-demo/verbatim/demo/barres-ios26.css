@@ -7,7 +7,8 @@
      quand le clavier est ouvert (champ focalisé), sur une deuxième ligne ; même verre, même capsule et même longueur que
      la barre d'onglets ; 8 px au-dessus de la barre d'onglets, ou 8 px au-dessus du clavier (home.tsx, visualViewport) ;
    - le clavier recouvre la barre d'onglets (comme iOS) et ne fait rien sauter : la télé ne bouge pas.
-   Le verre : le décor flouté et saturé (backdrop-filter) sous une teinte graphite (--fz-verre-*, theme-tokens.css).
+   Le verre : le décor flouté, saturé et éclairci (backdrop-filter) sous un voile blanc léger, le verre clair d'iOS 26
+   (--fz-verre-*, theme-tokens.css) ; plus blanc, icônes en encre sombre, sur les pages claires.
    Chargée en dernier (app/personal/layout.tsx) : elle remplace la géométrie et le verre des deux capsules de
    floating-capsules.css et liquid-nav.css, sans toucher à la télé, à la terrasse ni à Fuzty. */
 /* Les icônes pleines n'apparaissent que sur téléphone (bloc ci-dessous). */
@@ -28,6 +29,36 @@
   .dz.dz.dz.dz nav.fz-navbar::before{inset:0;border-radius:inherit;background:var(--fz-verre-teinte);box-shadow:var(--fz-verre-bord);
     -webkit-backdrop-filter:var(--fz-verre-filtre);backdrop-filter:var(--fz-verre-filtre);-webkit-mask:none;mask:none}
   .dz.dz.dz.dz nav.fz-navbar::after{display:none}
+  /* Encre des onglets sur le verre clair : blanche sur les pages sombres (Accueil), l'onglet actif dans l'accent. */
+  .dz.dz.dz nav.fz-navbar{--nav-idle:var(--fz-verre-encre);--nav-on:var(--fz-verre-encre);--nav-hot:var(--fz-verre-accent);--nav-acc:var(--fz-verre-accent)}
+  .dz.dz.dz nav.fz-navbar .fz-navbar-tab:not([data-on]){text-shadow:var(--fz-verre-encre-ombre)}
+  .dz.dz.dz nav.fz-navbar .fz-navbar-tab:not([data-on]) .fz-navbar-ic svg{filter:drop-shadow(var(--fz-verre-encre-ombre))}
+  /* Pages claires (data-fz-clair, shell.tsx : Bureau, Wallet, Profil et leurs sous-pages, et le grand chat au panneau
+     clair) : verre blanc laiteux et encre sombre, comme les barres d'iOS 26 sur un contenu clair. Run 13 : au run 12,
+     l'encre restait blanche sur ces pages (règle liée à l'onglet actif, absente du grand chat) ; la règle suit désormais
+     la route, et l'encre est posée directement sur les onglets, plus haut que toute autre règle. Contraste du texte
+     ≥ 4,5:1 : encre #1d1d1f (≈ 15:1 sur le verre laiteux), onglet actif #0058B8 (≈ 6,5:1 sur blanc, ≥ 5:1 même sur un
+     fond sombre derrière le verre). Accueil et Terrasse (sombres, photo) : inchangés. */
+  .dz.dz[data-fz-clair]{
+    --fz-verre-teinte:linear-gradient(180deg,rgba(255,255,255,.78),rgba(255,255,255,.66) 55%,rgba(255,255,255,.72)),rgba(250,250,252,.5);
+    --fz-verre-filtre:blur(16px) saturate(180%) brightness(1.04);
+    --fz-verre-bord:inset 0 0 0 .5px rgba(255,255,255,.8),inset 0 1px 0 #fff,inset 0 0 0 1px rgba(0,0,0,.05),0 8px 24px -10px rgba(40,40,80,.28);
+    --fz-verre-encre:#1d1d1f;--fz-verre-encre-ombre:0 0 0 transparent;--fz-verre-accent:#0058B8;--fz-verre-opaque:#f2f2f7}
+  .dz.dz.dz[data-fz-clair] nav.fz-navbar{--nav-idle:#1d1d1f;--nav-on:#1d1d1f;--nav-hot:#0058B8;--nav-acc:#0058B8;--fz-verre-accent:#0058B8}
+  .dz.dz.dz[data-fz-clair] nav.fz-navbar .fz-navbar-tab,.dz.dz.dz[data-fz-clair] nav.fz-navbar .fz-navbar-tab:not([data-on]){color:#1d1d1f;text-shadow:none}
+  .dz.dz.dz[data-fz-clair] nav.fz-navbar .fz-navbar-tab[data-on]{color:#0058B8}
+  .dz.dz.dz[data-fz-clair] nav.fz-navbar .fz-navbar-tab .fz-navbar-ic svg,
+  .dz.dz.dz[data-fz-clair] nav.fz-navbar .fz-navbar-tab:not([data-on]) .fz-navbar-ic svg{filter:none}
+  /* La barre de saisie du grand chat sur page claire : champ, invite, +, micro et puce en encre sombre. Le rond d'envoi
+     (cyan, flèche foncée) et le micro en dictée (rouge) ne changent pas. */
+  .dz.dz[data-fz-clair] .lk-in.fz-barre input{color:#1d1d1f;caret-color:#1d1d1f;text-shadow:none}
+  .dz.dz[data-fz-clair] .lk-in.fz-barre input::placeholder{color:#515157;text-shadow:none}
+  .dz.dz[data-fz-clair] .lk-in.fz-barre > .cp-plus{color:#1d1d1f!important;background:rgba(0,0,0,.07) content-box;filter:none}
+  .dz.dz[data-fz-clair] .lk-in.fz-barre > .lk-mic:not(.lk-mic-on){color:#1d1d1f!important;filter:none}
+  .dz.dz[data-fz-clair] .lk-in.fz-barre > .fb-pill:not(.on){color:#1d1d1f;background:rgba(0,0,0,.07);border-color:rgba(0,0,0,.08)}
+  .dz.dz[data-fz-clair] .lk-in.fz-barre > .fb-pill:not(.on) .fb-effort{color:#515157}
+  .dz.dz[data-fz-clair] .fb-file-t{color:#1d1d1f}
+  .dz.dz[data-fz-clair] .fb-file-x{color:#515157}
   /* Pas de goutte de lumière sur iOS : seule la lentille de l'onglet actif reste. Masquée sans display:none, car
      nav-bar.tsx mesure la lentille à partir de son cadre. */
   .dz.dz .fz-liquid{visibility:hidden}
@@ -93,7 +124,7 @@
   .dz.dz .fb-pill .fb-bolt{display:none}
   .dz.dz .ec .ec-ask .fb-pill{padding-left:11px;padding-right:11px}
   /* L'invite au contraste système standard (secondaryLabel d'iOS), focalisée ou non. */
-  .dz.dz .ec .ec-ask textarea::placeholder{color:rgba(235,235,245,.6);opacity:1}
+  .dz.dz .ec .ec-ask textarea::placeholder{color:rgba(255,255,255,.82);opacity:1;text-shadow:var(--fz-verre-encre-ombre)}
   /* « Mes recherches » ne remonte pas avec le clavier ni avec la deuxième rangée (home.tsx › --ec-chips-fix). */
   .dz.dz .ec .ec-rise .ec-chips{transform:translateY(var(--ec-chips-fix,0px))}
 
@@ -108,7 +139,7 @@
   .dz.dz .lk-in.fz-barre > .cp-plus{grid-column:1;grid-row:1;box-sizing:border-box;width:44px;height:44px;margin:-4px;padding:4px;background:rgba(255,255,255,.12) content-box;box-shadow:none}
   .dz.dz .lk-in.fz-barre > .lk-field{grid-column:2;grid-row:1;margin:0;padding:0 4px;border-left:0}
   .dz.dz .lk-in.fz-barre input{min-height:36px;font-size:17px;line-height:22px}
-  .dz.dz .lk-in.fz-barre input::placeholder{color:rgba(235,235,245,.6);opacity:1}
+  .dz.dz .lk-in.fz-barre input::placeholder{color:rgba(255,255,255,.82);opacity:1;text-shadow:var(--fz-verre-encre-ombre)}
   .dz.dz .lk-in.fz-barre > .lk-mic{grid-column:3;grid-row:1;box-sizing:border-box;width:44px;height:44px;margin:-4px;padding:4px;border-radius:50%;background-clip:content-box}
   .dz.dz .lk-in.fz-barre > .fb-rond{grid-column:4;grid-row:1}
   .dz.dz .lk-in.fz-barre > .fb-pill{display:none;grid-row:2;justify-self:start}
@@ -146,7 +177,7 @@
 .dz .fb-file-t svg{flex:none;opacity:.6}
 .dz .fb-file-t span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .dz .fb-file-x{flex:none;display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;background:none;color:rgba(255,255,255,.6);cursor:pointer}
-/* La feuille « Configurer » : feuille compacte en verre graphite, avec sa poignée ; un voile derrière. */
+/* La feuille « Configurer » : feuille compacte au fond système opaque (comme iOS), avec sa poignée ; un voile derrière. */
 .fb-voile{position:fixed;inset:0;z-index:1000;background:transparent}
 .dz .fb-sheet,.fb-sheet{position:fixed;z-index:1001;left:8px;right:8px;bottom:8px;max-width:520px;margin:0 auto;box-sizing:border-box;padding:10px 16px 14px;
   border-radius:34px;color:#fff;font-family:var(--font-sans),system-ui,sans-serif;
@@ -157,7 +188,7 @@
 @media (prefers-reduced-motion:reduce){.fb-sheet{animation:none}}
 .dz .fb-anse,.fb-anse{display:block;width:36px;height:5px;margin:0 auto 10px;border-radius:3px;background:rgba(255,255,255,.35)}
 .dz .fb-sheet .fb-sheet-t{margin:0 0 12px;padding:0;text-align:center;font:600 17px/1.2 var(--font-sans),system-ui,sans-serif;letter-spacing:0;text-transform:none;color:#fff}
-.dz .fb-sheet .fb-groupe{list-style:none;margin:0 0 14px;padding:0;border-radius:18px;background:rgba(255,255,255,.08)}
+.dz .fb-sheet .fb-groupe{list-style:none;margin:0 0 14px;padding:0;border-radius:18px;background:#2c2c2e}
 .dz .fb-sheet .fb-ligne{position:relative;margin:0;padding:0}
 .dz .fb-sheet .fb-ligne + .fb-ligne{border-top:.5px solid rgba(255,255,255,.12)}
 .dz .fb-sheet .fb-ligne-b{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;margin:0;padding:0 14px;border:0;border-radius:0;background:none;color:#fff;

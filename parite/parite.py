@@ -8,6 +8,10 @@ Les captures sont cherchées récursivement dans chaque dossier :
   13e-message-en-file.png ;
 - Android : android-<état>.png ; site : site-<état>.png (état = repos, clavier, configurer, stop-file).
 Une capture absente devient un rectangle gris « capture absente » : le script n'échoue pas pour autant.
+État facultatif « clair » (page claire du site, data-fz-clair : verre blanc laiteux, encre sombre) : seulement si
+site-clair.png existe → parite-clair.png. Colonne iPhone : 01-onglet-bureau.png (le Bureau, page claire) si l'artefact
+iOS l'a, sinon « pas de capture iOS pour cet état » ; colonne Android : « pas d'état clair sur Android » (les
+composables Android n'ont pas de variante claire).
 Avec --ios-sha (commit du run iOS utilisé), la colonne iPhone porte son sha court ; s'il diffère de --sha (le commit
 de la parité), la mention « (capture iOS d'un commit précédent) » s'ajoute dessous, en gris.
 Sortie : parite-<état>.png et parite-toutes.png. Seule dépendance : Pillow.
@@ -26,6 +30,10 @@ ETATS = [
     ("configurer", "Feuille Configurer", "13a-feuille-configurer.png"),
     ("stop-file", "Réponse + Stop + file", "13e-message-en-file.png"),
 ]
+# État propre au site, ajouté seulement si site-clair.png existe : (état, titre, capture iOS, texte si iOS absente,
+# texte si Android absente).
+ETAT_CLAIR = ("clair", "Page claire (Bureau) · verre laiteux", "01-onglet-bureau.png",
+              "pas de capture iOS pour cet état", "pas d'état clair sur Android")
 COLONNES = [("ios", "iPhone (iOS 26)"), ("android", "Android"), ("site", "Site (Safari)")]
 
 HAUTEUR = 1200          # hauteur de chaque capture dans l'image
@@ -73,7 +81,7 @@ def centrer(dessin: ImageDraw.ImageDraw, x: int, y: int, largeur: int, texte: st
         dessin.text((x + (largeur - (d - g)) // 2 - g, y - b), texte, font=fonte, fill=couleur)
 
 
-def capture(chemin: Path | None) -> Image.Image:
+def capture(chemin: Path | None, absent: str = "capture absente") -> Image.Image:
     if chemin is not None:
         try:
             im = Image.open(chemin).convert("RGB")
@@ -83,7 +91,7 @@ def capture(chemin: Path | None) -> Image.Image:
             print(f"Illisible : {chemin} ({erreur})", file=sys.stderr)
     vide = Image.new("RGB", (LARGEUR_DEFAUT, HAUTEUR), GRIS)
     d = ImageDraw.Draw(vide)
-    centrer(d, 0, HAUTEUR // 2 + 18, LARGEUR_DEFAUT, "capture absente", police(34), TEXTE_DOUX)
+    centrer(d, 0, HAUTEUR // 2 + 18, LARGEUR_DEFAUT, absent, police(34 if len(absent) <= 20 else 26), TEXTE_DOUX)
     return vide
 
 
@@ -129,13 +137,18 @@ def main() -> int:
             sous_libelles["ios"] = "(capture iOS d'un commit précédent)"
 
     pages: list[Image.Image] = []
-    for etat, titre, nom_ios in ETATS:
+    etats = [(etat, titre, nom_ios, {}) for etat, titre, nom_ios in ETATS]
+    if trouver(args.site, "site-clair.png") is not None:
+        etat, titre, nom_ios, sans_ios, sans_android = ETAT_CLAIR
+        etats.append((etat, titre, nom_ios, {"ios": sans_ios, "android": sans_android}))
+    for etat, titre, nom_ios, absents in etats:
         sources = {
             "ios": trouver(args.ios, nom_ios),
             "android": trouver(args.android, f"android-{etat}.png"),
             "site": trouver(args.site, f"site-{etat}.png"),
         }
-        images = [(libelles[cle], sous_libelles.get(cle), capture(sources[cle]), sources[cle]) for cle, _ in COLONNES]
+        images = [(libelles[cle], sous_libelles.get(cle), capture(sources[cle], absents.get(cle, "capture absente")), sources[cle])
+                  for cle, _ in COLONNES]
         page = planche(titre, images)
         chemin = args.sortie / f"parite-{etat}.png"
         page.save(chemin, optimize=True)

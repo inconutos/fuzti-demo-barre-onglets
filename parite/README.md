@@ -12,6 +12,10 @@ Une capture absente devient « capture absente ».
 | clavier | 12-clavier-ouvert.png | android-clavier.png | site-clavier.png |
 | configurer | 13a-feuille-configurer.png | android-configurer.png | site-configurer.png |
 | stop-file | 13e-message-en-file.png | android-stop-file.png | site-stop-file.png |
+| clair (si site-clair.png existe) | 01-onglet-bureau.png, sinon « pas de capture iOS pour cet état » | « pas d'état clair sur Android » | site-clair.png |
+
+L'état `clair` (page claire du site, verre blanc laiteux) donne `parite-clair.png` seulement si `site-clair.png`
+existe. Les composables Android recopiés n'ont pas de variante claire : la colonne Android le dit.
 
 `telecharger.sh` récupère les artefacts d'un commit avec `gh` (attend la fin des runs Android et site du même commit ;
 artefact iOS du même commit, sinon du plus récent run terminé de `demo.yml` qui l'a encore — sans jamais attendre

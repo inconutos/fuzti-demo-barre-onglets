@@ -35,11 +35,15 @@ html:has(.dz[data-fz-theme="gaming"]),.dz[data-fz-theme="gaming"]{--t-grad:radia
    reflet en haut — le même pour les deux barres, comme sur iOS. */
 .dz{--fz-barre-marge:21px;--fz-barre-h:62px;--fz-barre-bas:max(8px,calc(env(safe-area-inset-bottom,0px) - 13px));
   --fz-prompt-h:48px;--fz-prompt-ecart:8px;
-  /* 14 déc. (run 10) : verre système neutre, comme l'iPhone — le décor est flouté et désaturé (saturate 40 %), sous un
-     gris graphite neutre : plus de brun ni de bleu repris du décor, la même teinte pour les deux barres. */
-  --fz-verre-teinte:linear-gradient(180deg,rgba(255,255,255,.09),rgba(255,255,255,.02) 55%,rgba(0,0,0,.04)),rgba(38,38,42,.56);
-  --fz-verre-filtre:blur(24px) saturate(40%) brightness(.92);
-  /* La feuille « Configurer » : le même verre, plus opaque pour bien lire (rien ne se voit à travers « Terminé »). */
-  --fz-verre-feuille:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 40%),rgba(34,34,38,.9);
-  --fz-verre-bord:inset 0 0 0 .5px rgba(255,255,255,.24),inset 0 1px 0 rgba(255,255,255,.16),0 10px 26px -10px rgba(0,0,0,.45);
+  /* 14 déc. (run 11) : verre natif clair, comme l'iPhone (Liquid Glass) — le décor est flouté, gardé vivant (saturate)
+     et éclairci sous un voile blanc léger, avec un liseré lumineux et un reflet en haut. Plus de graphite sombre. Sur les
+     pages claires (Bureau, Wallet, Profil), le verre est plus blanc et les icônes passent en encre sombre, comme iOS
+     (barres-ios26.css). */
+  --fz-verre-teinte:linear-gradient(180deg,rgba(255,255,255,.26),rgba(255,255,255,.1) 52%,rgba(255,255,255,.16)),rgba(225,228,236,.16);
+  --fz-verre-filtre:blur(14px) saturate(115%) brightness(1.02);
+  /* La feuille « Configurer » : fond système opaque des feuilles à liste (mode sombre d'iOS), rien ne transparaît. */
+  --fz-verre-feuille:#1c1c1e;
+  --fz-verre-bord:inset 0 0 0 .5px rgba(255,255,255,.5),inset 0 1px 0 rgba(255,255,255,.6),inset 0 -1px 0 rgba(255,255,255,.14),0 10px 26px -12px rgba(0,0,0,.4);
+  /* Encre des icônes et du texte sur le verre (blanche sur les pages sombres). */
+  --fz-verre-encre:#fff;--fz-verre-encre-ombre:0 1px 2px rgba(0,0,0,.35);--fz-verre-accent:#0A84FF;
   --fz-verre-opaque:#26282e}
