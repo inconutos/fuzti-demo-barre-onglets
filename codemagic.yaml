@@ -11,7 +11,7 @@ workflows:
     environment:
       groups:
         - fuzti_testflight
-      xcode: latest            # il faut Xcode 26.x (vérifié par le script ci-dessous)
+      xcode: "26.6"          # Xcode 26.6 (latest = Xcode 27.2, refusé par le contrôle « Xcode 26.x requis »)
       vars:
         XCODEGEN_VERSION: "2.49.1"
         BUNDLE_ID: com.fuzti.demo.barre
